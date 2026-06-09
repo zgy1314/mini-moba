@@ -1,0 +1,3998 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <title>Mini MOBA - 迷你王者</title>
+    <style>
+/* ===== 基础重置 ===== */
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+}
+
+html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #1a1a2e;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+#gameCanvas {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+}
+
+#uiLayer {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 10;
+    pointer-events: none;
+}
+
+#uiLayer .screen {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    display: none;
+    pointer-events: auto;
+}
+
+#uiLayer .screen.active {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+#uiLayer .screen.overlay {
+    background: rgba(0,0,0,0.7);
+}
+
+/* ===== 通用UI组件 ===== */
+.menu-container {
+    background: linear-gradient(135deg, #16213e 0%, #0f3460 100%);
+    border-radius: 20px;
+    padding: 30px;
+    max-width: 90vw;
+    width: 400px;
+    text-align: center;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+    border: 2px solid #e94560;
+}
+
+.game-title {
+    font-size: 2.5rem;
+    color: #e94560;
+    margin-bottom: 10px;
+    text-shadow: 0 0 20px rgba(233,69,96,0.5);
+}
+
+.subtitle {
+    color: #a0a0a0;
+    margin-bottom: 30px;
+    font-size: 0.9rem;
+}
+
+.btn {
+    display: block;
+    width: 100%;
+    padding: 15px;
+    margin: 10px 0;
+    border: none;
+    border-radius: 12px;
+    font-size: 1.1rem;
+    font-weight: bold;
+    cursor: pointer;
+    transition: all 0.2s;
+    pointer-events: auto;
+}
+
+.btn-primary {
+    background: linear-gradient(135deg, #e94560, #c23a51);
+    color: white;
+}
+
+.btn-primary:hover { transform: scale(1.05); }
+.btn-primary:disabled { opacity: 0.5; transform: none; cursor: not-allowed; }
+
+.btn-secondary {
+    background: #2d3a5c;
+    color: white;
+    border: 2px solid #4a5d8a;
+}
+
+.btn-tertiary {
+    background: transparent;
+    color: #a0a0a0;
+    border: 2px solid #555;
+}
+
+.input {
+    width: 100%;
+    padding: 15px;
+    margin: 10px 0;
+    border: 2px solid #4a5d8a;
+    border-radius: 12px;
+    background: #1a1a2e;
+    color: white;
+    font-size: 1.1rem;
+    text-align: center;
+    text-transform: uppercase;
+    pointer-events: auto;
+}
+
+.hint {
+    color: #888;
+    font-size: 0.85rem;
+    margin-top: 10px;
+}
+
+.room-id {
+    color: #e94560;
+    font-size: 1.5rem;
+    font-weight: bold;
+    letter-spacing: 4px;
+}
+
+.player-list {
+    margin: 15px 0;
+    color: #a0a0a0;
+}
+
+/* ===== 英雄选择 ===== */
+.hero-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 15px;
+    margin: 20px 0;
+}
+
+.hero-card {
+    background: #1a1a2e;
+    border: 2px solid #4a5d8a;
+    border-radius: 12px;
+    padding: 15px;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.hero-card:hover { border-color: #e94560; }
+.hero-card.selected {
+    border-color: #e94560;
+    background: rgba(233,69,96,0.2);
+}
+
+.hero-card .hero-icon {
+    font-size: 2.5rem;
+    margin-bottom: 5px;
+}
+
+.hero-card .hero-name {
+    color: white;
+    font-size: 0.9rem;
+}
+
+.hero-info {
+    color: #a0a0a0;
+    font-size: 0.85rem;
+    margin: 10px 0;
+    min-height: 60px;
+}
+
+/* ===== 加载动画 ===== */
+.loading-spinner {
+    width: 50px;
+    height: 50px;
+    border: 4px solid #4a5d8a;
+    border-top-color: #e94560;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+    margin: 0 auto 20px;
+}
+
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+
+/* ===== 游戏HUD ===== */
+#gameHUD {
+    pointer-events: none;
+}
+
+#gameHUD > * {
+    pointer-events: auto;
+}
+
+/* 顶部信息栏 */
+.top-bar {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0,0,0,0.6);
+    border-radius: 20px;
+    padding: 8px 20px;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+}
+
+.team-score {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    color: white;
+    font-weight: bold;
+    font-size: 1rem;
+}
+
+.team-blue { color: #4a9eff; }
+.team-red { color: #ff4a4a; }
+.timer { color: #ffd700; font-size: 1.2rem; }
+
+/* 英雄状态 */
+.hero-status {
+    position: absolute;
+    top: 50px;
+    left: 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(0,0,0,0.5);
+    border-radius: 10px;
+    padding: 5px 10px;
+}
+
+.hero-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: #333;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+    border: 2px solid #e94560;
+}
+
+.bars {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    width: 100px;
+}
+
+.hp-bar, .exp-bar {
+    height: 8px;
+    background: #333;
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.hp-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #ff4444, #ff6666);
+    border-radius: 4px;
+    transition: width 0.2s;
+    width: 100%;
+}
+
+.exp-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #ffd700, #ffed4a);
+    border-radius: 4px;
+    transition: width 0.2s;
+    width: 0%;
+}
+
+.level {
+    color: #ffd700;
+    font-size: 0.75rem;
+    font-weight: bold;
+}
+
+/* 右上角 */
+.top-right {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+}
+
+.minimap {
+    width: 100px;
+    height: 67px;
+    background: rgba(0,0,0,0.6);
+    border-radius: 8px;
+    border: 2px solid #4a5d8a;
+}
+
+.gold-display {
+    color: #ffd700;
+    font-weight: bold;
+    font-size: 1rem;
+    background: rgba(0,0,0,0.5);
+    padding: 4px 10px;
+    border-radius: 15px;
+}
+
+.btn-shop {
+    width: 45px;
+    height: 45px;
+    border-radius: 50%;
+    border: 2px solid #ffd700;
+    background: rgba(0,0,0,0.6);
+    font-size: 1.3rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* 虚拟摇杆 */
+.joystick-area {
+    position: absolute;
+    bottom: 80px;
+    left: 30px;
+    width: 120px;
+    height: 120px;
+}
+
+.joystick-base {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.15);
+    border: 2px solid rgba(255,255,255,0.3);
+}
+
+.joystick-thumb {
+    position: absolute;
+    width: 50px;
+    height: 50px;
+    border-radius: 50%;
+    background: rgba(233,69,96,0.6);
+    border: 2px solid #e94560;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    transition: none;
+}
+
+/* 操作按钮 */
+.action-buttons {
+    position: absolute;
+    bottom: 80px;
+    right: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 10px;
+}
+
+.btn-attack {
+    width: 70px;
+    height: 70px;
+    border-radius: 50%;
+    border: 3px solid #e94560;
+    background: rgba(233,69,96,0.4);
+    font-size: 1.8rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.btn-skill {
+    width: 55px;
+    height: 55px;
+    border-radius: 50%;
+    border: 2px solid #4a9eff;
+    background: rgba(74,158,255,0.4);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    font-size: 1.3rem;
+}
+
+.btn-skill .skill-cd {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0,0,0,0.7);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    font-size: 0.8rem;
+    font-weight: bold;
+}
+
+.btn-recall {
+    position: absolute;
+    bottom: 20px;
+    left: 30px;
+    width: 45px;
+    height: 45px;
+    border-radius: 50%;
+    border: 2px solid #4a9eff;
+    background: rgba(74,158,255,0.3);
+    font-size: 1.2rem;
+    cursor: pointer;
+}
+
+/* 击杀提示 */
+.kill-feed {
+    position: absolute;
+    top: 60px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+}
+
+.kill-feed-item {
+    background: rgba(0,0,0,0.7);
+    color: white;
+    padding: 5px 15px;
+    border-radius: 15px;
+    font-size: 0.85rem;
+    animation: fadeInOut 3s forwards;
+}
+
+@keyframes fadeInOut {
+    0% { opacity: 0; transform: translateY(-10px); }
+    10% { opacity: 1; transform: translateY(0); }
+    80% { opacity: 1; }
+    100% { opacity: 0; transform: translateY(-10px); }
+}
+
+/* ===== 商店界面 ===== */
+.shop-container {
+    background: linear-gradient(135deg, #16213e 0%, #0f3460 100%);
+    border-radius: 20px;
+    padding: 25px;
+    max-width: 90vw;
+    width: 350px;
+    max-height: 80vh;
+    overflow-y: auto;
+    border: 2px solid #ffd700;
+}
+
+.shop-container h2 {
+    color: #ffd700;
+    margin-bottom: 10px;
+}
+
+.shop-container .gold {
+    color: #ffd700;
+    margin-bottom: 15px;
+}
+
+.shop-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    margin-bottom: 15px;
+}
+
+.shop-item {
+    background: #1a1a2e;
+    border: 2px solid #4a5d8a;
+    border-radius: 10px;
+    padding: 10px;
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.2s;
+}
+
+.shop-item:hover { border-color: #ffd700; }
+.shop-item .item-name { color: white; font-size: 0.9rem; }
+.shop-item .item-price { color: #ffd700; font-size: 0.8rem; }
+.shop-item .item-desc { color: #888; font-size: 0.75rem; }
+
+.equipped {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    margin-bottom: 15px;
+}
+
+.equip-slot {
+    width: 50px;
+    height: 50px;
+    background: #1a1a2e;
+    border: 2px solid #4a5d8a;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.2rem;
+}
+
+/* ===== 结算界面 ===== */
+#resultScreen .menu-container {
+    border-color: #ffd700;
+}
+
+#resultTitle {
+    font-size: 2.5rem;
+    margin-bottom: 20px;
+}
+
+#resultTitle.victory { color: #ffd700; }
+#resultTitle.defeat { color: #ff4444; }
+
+.stats {
+    color: #a0a0a0;
+    margin-bottom: 20px;
+}
+
+.stats-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 8px 0;
+    border-bottom: 1px solid #333;
+}
+
+/* ===== 响应式 ===== */
+@media (max-width: 400px) {
+    .game-title { font-size: 2rem; }
+    .menu-container { padding: 20px; }
+    .hero-grid { gap: 10px; }
+    .hero-card { padding: 10px; }
+    .joystick-area { width: 100px; height: 100px; bottom: 70px; left: 20px; }
+    .btn-attack { width: 60px; height: 60px; }
+    .btn-skill { width: 45px; height: 45px; }
+}
+
+</style>
+</head>
+<body>
+    <!-- 游戏Canvas -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- UI层 -->
+    <div id="uiLayer">
+        <!-- 主菜单 -->
+        <div id="mainMenu" class="screen active">
+            <div class="menu-container">
+                <h1 class="game-title">⚔️ Mini MOBA</h1>
+                <p class="subtitle">迷你王者 - 网页联机对战</p>
+                <div class="menu-buttons">
+                    <button id="btnCreateRoom" class="btn btn-primary">创建房间</button>
+                    <button id="btnJoinRoom" class="btn btn-secondary">加入房间</button>
+                    <button id="btnLocalPlay" class="btn btn-tertiary">单机试玩</button>
+                </div>
+                <div class="room-section" id="createSection" style="display:none;">
+                    <p>房间ID: <span id="roomIdDisplay" class="room-id"></span></p>
+                    <p class="hint">将房间ID分享给好友，等待加入...</p>
+                    <div class="player-list" id="hostPlayerList"></div>
+                    <button id="btnStartGame" class="btn btn-primary" disabled>开始游戏</button>
+                </div>
+                <div class="room-section" id="joinSection" style="display:none;">
+                    <input type="text" id="roomIdInput" class="input" placeholder="输入房间ID" maxlength="8">
+                    <button id="btnConfirmJoin" class="btn btn-primary">确认加入</button>
+                    <p class="hint" id="joinStatus"></p>
+                </div>
+            </div>
+        </div>
+
+        <!-- 英雄选择 -->
+        <div id="heroSelect" class="screen">
+            <div class="menu-container">
+                <h2>选择你的英雄</h2>
+                <div class="hero-grid" id="heroGrid"></div>
+                <div class="hero-info" id="heroInfo"></div>
+                <button id="btnConfirmHero" class="btn btn-primary" disabled>确认选择</button>
+            </div>
+        </div>
+
+        <!-- 等待界面 -->
+        <div id="waitingScreen" class="screen">
+            <div class="menu-container">
+                <div class="loading-spinner"></div>
+                <p id="waitingText">等待其他玩家...</p>
+            </div>
+        </div>
+
+        <!-- 游戏HUD -->
+        <div id="gameHUD" class="screen">
+            <!-- 顶部信息栏 -->
+            <div class="top-bar">
+                <div class="team-score">
+                    <span class="team-blue">蓝队 <span id="blueKills">0</span></span>
+                    <span class="timer" id="gameTimer">00:00</span>
+                    <span class="team-red"><span id="redKills">0</span> 红队</span>
+                </div>
+            </div>
+
+            <!-- 左上角英雄状态 -->
+            <div class="hero-status">
+                <div class="hero-avatar" id="heroAvatar"></div>
+                <div class="bars">
+                    <div class="hp-bar"><div class="hp-fill" id="hpFill"></div></div>
+                    <div class="exp-bar"><div class="exp-fill" id="expFill"></div></div>
+                    <span class="level" id="heroLevel">Lv.1</span>
+                </div>
+            </div>
+
+            <!-- 右上角小地图和商店 -->
+            <div class="top-right">
+                <div class="minimap" id="minimap"></div>
+                <div class="gold-display">💰 <span id="goldDisplay">0</span></div>
+                <button id="btnShop" class="btn-shop">🛒</button>
+            </div>
+
+            <!-- 左下角虚拟摇杆 -->
+            <div class="joystick-area" id="joystickArea">
+                <div class="joystick-base" id="joystickBase"></div>
+                <div class="joystick-thumb" id="joystickThumb"></div>
+            </div>
+
+            <!-- 右下角操作按钮 -->
+            <div class="action-buttons">
+                <button id="btnSkill1" class="btn-skill" data-skill="1">
+                    <span class="skill-icon">⚡</span>
+                    <span class="skill-cd" id="cd1"></span>
+                </button>
+                <button id="btnSkill2" class="btn-skill" data-skill="2">
+                    <span class="skill-icon">🔥</span>
+                    <span class="skill-cd" id="cd2"></span>
+                </button>
+                <button id="btnAttack" class="btn-attack">⚔️</button>
+            </div>
+
+            <!-- 回城按钮 -->
+            <button id="btnRecall" class="btn-recall">🏠</button>
+
+            <!-- 击杀提示 -->
+            <div class="kill-feed" id="killFeed"></div>
+        </div>
+
+        <!-- 商店界面 -->
+        <div id="shopScreen" class="screen overlay">
+            <div class="shop-container">
+                <h2>🛒 装备商店</h2>
+                <p class="gold">当前金币: <span id="shopGold">0</span></p>
+                <div class="shop-grid" id="shopGrid"></div>
+                <div class="equipped" id="equippedItems"></div>
+                <button id="btnCloseShop" class="btn btn-secondary">关闭</button>
+            </div>
+        </div>
+
+        <!-- 结算界面 -->
+        <div id="resultScreen" class="screen">
+            <div class="menu-container">
+                <h1 id="resultTitle">胜利!</h1>
+                <div class="stats" id="gameStats"></div>
+                <button id="btnBackToMenu" class="btn btn-primary">返回主菜单</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 引入PeerJS -->
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    
+    <!-- 游戏模块 -->
+    
+    
+    
+    
+    
+    
+    
+    
+<script>
+/**
+ * Mini MOBA - 游戏配置和数据
+ * 包含所有游戏常量、英雄数据、装备数据、地图配置
+ */
+
+const CONFIG = {
+    // 游戏世界参数
+    WORLD: {
+        WIDTH: 2400,
+        HEIGHT: 1600,
+        FPS: 60,
+        GAME_DURATION: 900, // 15分钟 = 900秒
+        WIN_KILLS: 10
+    },
+
+    // 团队配置
+    TEAMS: {
+        BLUE: { id: 'blue', name: '蓝队', color: '#4a9eff', spawnX: 200, spawnY: 800 },
+        RED: { id: 'red', name: '红队', color: '#ff4a4a', spawnX: 2200, spawnY: 800 }
+    },
+
+    // 英雄配置
+    HEROES: {
+        tank: {
+            id: 'tank',
+            name: '铁壁',
+            icon: '🛡️',
+            type: '坦克',
+            desc: '高血量高防御，擅长冲锋和控制',
+            hp: 800,
+            atk: 40,
+            def: 25,
+            spd: 120,
+            range: 60, // 近战
+            passive: { name: '铁壁', desc: '受到伤害减少15%' },
+            skill1: { name: '冲锋', desc: '向方向突进并眩晕敌人', cd: 8, range: 200 },
+            skill2: { name: '护盾', desc: '获得3秒伤害护盾', cd: 12 }
+        },
+        mage: {
+            id: 'mage',
+            name: '烈焰',
+            icon: '🔥',
+            type: '法师',
+            desc: '高爆发伤害，擅长范围攻击',
+            hp: 500,
+            atk: 70,
+            def: 10,
+            spd: 130,
+            range: 220, // 远程
+            passive: { name: '灼烧', desc: '技能命中后持续灼烧2秒' },
+            skill1: { name: '火球', desc: '发射爆炸火球', cd: 6, range: 300 },
+            skill2: { name: '烈焰风暴', desc: '范围火焰伤害', cd: 10 }
+        },
+        assassin: {
+            id: 'assassin',
+            name: '影刃',
+            icon: '⚔️',
+            type: '刺客',
+            desc: '高机动高爆发，擅长切入收割',
+            hp: 550,
+            atk: 65,
+            def: 12,
+            spd: 160,
+            range: 60, // 近战
+            passive: { name: '背刺', desc: '背后攻击额外30%伤害' },
+            skill1: { name: '瞬步', desc: '瞬间移动到目标位置', cd: 7, range: 250 },
+            skill2: { name: '刀锋旋风', desc: '旋转攻击周围敌人', cd: 9 }
+        }
+    },
+
+    // 装备配置
+    ITEMS: [
+        { id: 'sword', name: '铁剑', icon: '⚔️', price: 300, atk: 20, desc: '+20攻击力' },
+        { id: 'armor', name: '皮甲', icon: '🛡️', price: 300, def: 15, desc: '+15防御力' },
+        { id: 'boots', name: '疾行靴', icon: '👢', price: 250, spd: 15, desc: '+15%移速' },
+        { id: 'ruby', name: '生命宝石', icon: '❤️', price: 400, hp: 200, desc: '+200血量' },
+        { id: 'vamp', name: '吸血之刃', icon: '🗡️', price: 600, atk: 30, lifesteal: 0.1, desc: '+30攻击，10%吸血' },
+        { id: 'glove', name: '暴击手套', icon: '👊', price: 500, atk: 15, crit: 0.2, desc: '+15攻击，20%暴击' }
+    ],
+
+    // 小兵配置
+    MINION: {
+        hp: 200,
+        atk: 15,
+        def: 5,
+        spd: 60,
+        range: 50,
+        spawnInterval: 30, // 秒
+        gold: 20,
+        exp: 30
+    },
+
+    // 野怪配置
+    JUNGLE: {
+        big: { hp: 400, atk: 25, def: 10, spd: 0, gold: 80, exp: 80, respawn: 30 },
+        small: { hp: 150, atk: 12, def: 3, spd: 0, gold: 40, exp: 40, respawn: 30 }
+    },
+
+    // 防御塔配置
+    TOWER: {
+        hp: 800,
+        atk: 50,
+        range: 250,
+        attackSpeed: 1, // 每秒
+        gold: 200
+    },
+
+    // 基地配置
+    BASE: {
+        hp: 1500,
+        regen: 5 // 每秒回血
+    },
+
+    // 等级配置
+    LEVELS: [
+        { level: 1, expNeed: 0, hpBonus: 0, atkBonus: 0 },
+        { level: 2, expNeed: 100, hpBonus: 50, atkBonus: 5 },
+        { level: 3, expNeed: 250, hpBonus: 100, atkBonus: 10 },
+        { level: 4, expNeed: 450, hpBonus: 150, atkBonus: 15 },
+        { level: 5, expNeed: 700, hpBonus: 200, atkBonus: 20 }
+    ],
+
+    // 地图元素位置
+    MAP: {
+        towers: [
+            // 蓝方
+            { team: 'blue', tier: 1, x: 500, y: 800 },
+            { team: 'blue', tier: 2, x: 900, y: 800 },
+            // 红方
+            { team: 'red', tier: 1, x: 1900, y: 800 },
+            { team: 'red', tier: 2, x: 1500, y: 800 }
+        ],
+        bases: [
+            { team: 'blue', x: 200, y: 800 },
+            { team: 'red', x: 2200, y: 800 }
+        ],
+        jungle: [
+            // 上野区
+            { type: 'big', x: 1200, y: 400 },
+            // 下野区
+            { type: 'small', x: 1000, y: 1200 },
+            { type: 'small', x: 1400, y: 1200 }
+        ],
+        lanes: [
+            // 中路
+            { x1: 200, y1: 800, x2: 2200, y2: 800 }
+        ]
+    },
+
+    // 网络配置
+    NETWORK: {
+        tickRate: 20, // 每秒同步20次
+        snapshotInterval: 500, // 每500ms发送完整快照
+        peerConfig: {
+            host: '0.peerjs.com',
+            port: 443,
+            secure: true,
+            debug: 1
+        }
+    },
+
+    // 输入配置
+    INPUT: {
+        joystickRadius: 60,
+        joystickDeadzone: 15
+    }
+};
+
+// 导出供其他模块使用
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = CONFIG;
+}
+
+
+/**
+ * Mini MOBA - 游戏引擎
+ * 负责：Canvas渲染循环、摄像机跟随、碰撞检测、小地图
+ */
+
+class GameEngine {
+    constructor(canvas) {
+        this.canvas = canvas;
+        this.ctx = canvas.getContext('2d');
+        this.width = 0;
+        this.height = 0;
+        this.running = false;
+        this.lastTime = 0;
+        this.deltaTime = 0;
+        
+        // 摄像机
+        this.camera = {
+            x: 0,
+            y: 0,
+            targetX: 0,
+            targetY: 0,
+            smoothness: 0.1
+        };
+        
+        // 游戏对象列表
+        this.entities = [];
+        this.particles = [];
+        
+        // 小地图Canvas（离屏渲染）
+        this.minimapCanvas = document.createElement('canvas');
+        this.minimapCanvas.width = 100;
+        this.minimapCanvas.height = 67;
+        this.minimapCtx = this.minimapCanvas.getContext('2d');
+        
+        this.resize();
+        window.addEventListener('resize', () => this.resize());
+    }
+    
+    resize() {
+        this.width = window.innerWidth;
+        this.height = window.innerHeight;
+        this.canvas.width = this.width;
+        this.canvas.height = this.height;
+        this.canvas.style.width = this.width + 'px';
+        this.canvas.style.height = this.height + 'px';
+    }
+    
+    start() {
+        this.running = true;
+        this.lastTime = performance.now();
+        requestAnimationFrame((t) => this.loop(t));
+    }
+    
+    stop() {
+        this.running = false;
+    }
+    
+    loop(currentTime) {
+        if (!this.running) return;
+        
+        this.deltaTime = Math.min((currentTime - this.lastTime) / 1000, 0.05); // 限制最大delta
+        this.lastTime = currentTime;
+        
+        this.update(this.deltaTime);
+        this.render();
+        
+        requestAnimationFrame((t) => this.loop(t));
+    }
+    
+    update(dt) {
+        // 更新摄像机
+        this.camera.x += (this.camera.targetX - this.camera.x) * this.camera.smoothness;
+        this.camera.y += (this.camera.targetY - this.camera.y) * this.camera.smoothness;
+        
+        // 限制摄像机边界
+        const halfW = this.width / 2;
+        const halfH = this.height / 2;
+        this.camera.x = Math.max(halfW, Math.min(CONFIG.WORLD.WIDTH - halfW, this.camera.x));
+        this.camera.y = Math.max(halfH, Math.min(CONFIG.WORLD.HEIGHT - halfH, this.camera.y));
+        
+        // 更新粒子
+        this.particles = this.particles.filter(p => {
+            p.life -= dt;
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.vx *= 0.98;
+            p.vy *= 0.98;
+            return p.life > 0;
+        });
+        
+        // 限制粒子数量
+        if (this.particles.length > 100) {
+            this.particles = this.particles.slice(-100);
+        }
+    }
+    
+    render() {
+        const ctx = this.ctx;
+        const camX = this.camera.x - this.width / 2;
+        const camY = this.camera.y - this.height / 2;
+        
+        // 清空画布
+        ctx.fillStyle = '#2d5016';
+        ctx.fillRect(0, 0, this.width, this.height);
+        
+        // 保存上下文
+        ctx.save();
+        
+        // 应用摄像机变换
+        ctx.translate(-camX, -camY);
+        
+        // 绘制地图背景
+        this.renderMap(ctx);
+        
+        // 绘制所有实体（按Y排序实现简单深度）
+        const sorted = [...this.entities].sort((a, b) => a.y - b.y);
+        for (const entity of sorted) {
+            if (entity.render) entity.render(ctx);
+        }
+        
+        // 绘制粒子
+        for (const p of this.particles) {
+            ctx.globalAlpha = p.life / p.maxLife;
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        
+        // 恢复上下文
+        ctx.restore();
+        
+        // 每10帧更新一次小地图（降低频率）
+        this.minimapFrame = (this.minimapFrame || 0) + 1;
+        if (this.minimapFrame % 10 === 0) {
+            this.renderMinimap();
+        }
+    }
+    
+    renderMap(ctx) {
+        const W = CONFIG.WORLD.WIDTH;
+        const H = CONFIG.WORLD.HEIGHT;
+        
+        // 草地背景
+        ctx.fillStyle = '#3a6b1f';
+        ctx.fillRect(0, 0, W, H);
+        
+        // 绘制草丛纹理（简化）
+        ctx.fillStyle = '#2d5016';
+        for (let x = 0; x < W; x += 100) {
+            for (let y = 0; y < H; y += 100) {
+                if ((x + y) % 200 === 0) {
+                    ctx.fillRect(x + 10, y + 10, 80, 80);
+                }
+            }
+        }
+        
+        // 绘制道路/兵线
+        ctx.strokeStyle = '#c4a35a';
+        ctx.lineWidth = 60;
+        ctx.lineCap = 'round';
+        for (const lane of CONFIG.MAP.lanes) {
+            ctx.beginPath();
+            ctx.moveTo(lane.x1, lane.y1);
+            ctx.lineTo(lane.x2, lane.y2);
+            ctx.stroke();
+        }
+        
+        // 绘制河道
+        ctx.fillStyle = '#4a90d9';
+        ctx.fillRect(0, 700, W, 200);
+        
+        // 绘制野区营地标记
+        for (const camp of CONFIG.MAP.jungle) {
+            ctx.fillStyle = '#8B4513';
+            ctx.beginPath();
+            ctx.arc(camp.x, camp.y, 40, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#fff';
+            ctx.font = '20px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText(camp.type === 'big' ? '👹' : '👾', camp.x, camp.y + 7);
+        }
+        
+        // 绘制基地区域
+        for (const base of CONFIG.MAP.bases) {
+            ctx.fillStyle = base.team === 'blue' ? 'rgba(74, 158, 255, 0.3)' : 'rgba(255, 74, 74, 0.3)';
+            ctx.beginPath();
+            ctx.arc(base.x, base.y, 120, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+    
+    renderMinimap() {
+        const ctx = this.minimapCtx;
+        const W = this.minimapCanvas.width;
+        const H = this.minimapCanvas.height;
+        const scaleX = W / CONFIG.WORLD.WIDTH;
+        const scaleY = H / CONFIG.WORLD.HEIGHT;
+        
+        // 背景
+        ctx.fillStyle = '#1a1a2e';
+        ctx.fillRect(0, 0, W, H);
+        
+        // 道路
+        ctx.strokeStyle = '#c4a35a';
+        ctx.lineWidth = 3;
+        for (const lane of CONFIG.MAP.lanes) {
+            ctx.beginPath();
+            ctx.moveTo(lane.x1 * scaleX, lane.y1 * scaleY);
+            ctx.lineTo(lane.x2 * scaleX, lane.y2 * scaleY);
+            ctx.stroke();
+        }
+        
+        // 实体
+        for (const entity of this.entities) {
+            if (!entity.team && !entity.isHero) continue;
+            
+            const x = entity.x * scaleX;
+            const y = entity.y * scaleY;
+            
+            if (entity.isHero) {
+                ctx.fillStyle = entity.team === 'blue' ? '#4a9eff' : '#ff4a4a';
+                ctx.fillRect(x - 3, y - 3, 6, 6);
+            } else if (entity.type === 'tower') {
+                ctx.fillStyle = entity.team === 'blue' ? '#4a9eff' : '#ff4a4a';
+                ctx.beginPath();
+                ctx.arc(x, y, 4, 0, Math.PI * 2);
+                ctx.fill();
+            } else if (entity.type === 'minion') {
+                ctx.fillStyle = entity.team === 'blue' ? '#4a9eff' : '#ff4a4a';
+                ctx.fillRect(x - 2, y - 2, 4, 4);
+            }
+        }
+        
+        // 摄像机视野框
+        const camW = (this.width / CONFIG.WORLD.WIDTH) * W;
+        const camH = (this.height / CONFIG.WORLD.HEIGHT) * H;
+        const camX = ((this.camera.x - this.width / 2) / CONFIG.WORLD.WIDTH) * W;
+        const camY = ((this.camera.y - this.height / 2) / CONFIG.WORLD.HEIGHT) * H;
+        
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(camX, camY, camW, camH);
+    }
+    
+    setCameraTarget(x, y) {
+        this.camera.targetX = x;
+        this.camera.targetY = y;
+    }
+    
+    addEntity(entity) {
+        this.entities.push(entity);
+    }
+    
+    removeEntity(entity) {
+        const idx = this.entities.indexOf(entity);
+        if (idx >= 0) this.entities.splice(idx, 1);
+    }
+    
+    addParticle(x, y, color, size, speed, life) {
+        const angle = Math.random() * Math.PI * 2;
+        this.particles.push({
+            x, y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            color,
+            size,
+            life,
+            maxLife: life
+        });
+    }
+    
+    // 碰撞检测：圆形
+    static circleCollision(x1, y1, r1, x2, y2, r2) {
+        const dx = x1 - x2;
+        const dy = y1 - y2;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        return dist < (r1 + r2);
+    }
+    
+    // 碰撞检测：点是否在圆内
+    static pointInCircle(px, py, cx, cy, r) {
+        const dx = px - cx;
+        const dy = py - cy;
+        return (dx * dx + dy * dy) < (r * r);
+    }
+    
+    // 获取小地图数据URL
+    getMinimapDataURL() {
+        return this.minimapCanvas.toDataURL();
+    }
+}
+
+
+/**
+ * Mini MOBA - 输入系统
+ * 负责：虚拟摇杆、触摸按钮、鼠标/键盘输入
+ */
+
+class InputManager {
+    constructor() {
+        // 虚拟摇杆状态
+        this.joystick = {
+            active: false,
+            startX: 0,
+            startY: 0,
+            currentX: 0,
+            currentY: 0,
+            dx: 0,
+            dy: 0,
+            angle: 0,
+            magnitude: 0
+        };
+        
+        // 按钮状态
+        this.buttons = {
+            attack: false,
+            skill1: false,
+            skill2: false,
+            recall: false
+        };
+        
+        // 技能瞄准状态
+        this.aiming = null; // 'skill1' | 'skill2' | null
+        this.aimX = 0;
+        this.aimY = 0;
+        
+        // 触摸ID追踪
+        this.touchMap = new Map();
+        
+        this.setupEventListeners();
+    }
+    
+    setupEventListeners() {
+        const canvas = document.getElementById('gameCanvas');
+        const joystickArea = document.getElementById('joystickArea');
+        const joystickBase = document.getElementById('joystickBase');
+        const joystickThumb = document.getElementById('joystickThumb');
+        
+        // 虚拟摇杆触摸事件
+        joystickArea.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            const touch = e.touches[0];
+            const rect = joystickArea.getBoundingClientRect();
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+            
+            this.joystick.active = true;
+            this.joystick.startX = centerX;
+            this.joystick.startY = centerY;
+            this.joystick.currentX = touch.clientX;
+            this.joystick.currentY = touch.clientY;
+            
+            this.updateJoystick(touch.clientX, touch.clientY);
+            this.updateJoystickVisual(joystickThumb);
+        }, { passive: false });
+        
+        joystickArea.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            if (!this.joystick.active) return;
+            
+            const touch = e.touches[0];
+            this.joystick.currentX = touch.clientX;
+            this.joystick.currentY = touch.clientY;
+            
+            this.updateJoystick(touch.clientX, touch.clientY);
+            this.updateJoystickVisual(joystickThumb);
+        }, { passive: false });
+        
+        const endJoystick = (e) => {
+            e.preventDefault();
+            this.joystick.active = false;
+            this.joystick.dx = 0;
+            this.joystick.dy = 0;
+            this.joystick.magnitude = 0;
+            joystickThumb.style.transform = `translate(-50%, -50%)`;
+            joystickThumb.style.left = '50%';
+            joystickThumb.style.top = '50%';
+        };
+        
+        joystickArea.addEventListener('touchend', endJoystick);
+        joystickArea.addEventListener('touchcancel', endJoystick);
+        
+        // 按钮触摸事件
+        this.setupButton('btnAttack', 'attack');
+        this.setupButton('btnSkill1', 'skill1');
+        this.setupButton('btnSkill2', 'skill2');
+        this.setupButton('btnRecall', 'recall');
+        
+        // 鼠标支持（PC测试）
+        let mouseDown = false;
+        canvas.addEventListener('mousedown', (e) => {
+            mouseDown = true;
+            this.handleMouseMove(e);
+        });
+        
+        canvas.addEventListener('mousemove', (e) => {
+            if (mouseDown) this.handleMouseMove(e);
+        });
+        
+        canvas.addEventListener('mouseup', () => {
+            mouseDown = false;
+            this.joystick.active = false;
+            this.joystick.dx = 0;
+            this.joystick.dy = 0;
+            this.joystick.magnitude = 0;
+        });
+        
+        // 键盘支持（PC测试）
+        const keys = {};
+        window.addEventListener('keydown', (e) => {
+            keys[e.key] = true;
+            this.handleKeyboard(keys);
+        });
+        
+        window.addEventListener('keyup', (e) => {
+            keys[e.key] = false;
+            this.handleKeyboard(keys);
+        });
+    }
+    
+    setupButton(btnId, action) {
+        const btn = document.getElementById(btnId);
+        if (!btn) return;
+        
+        const startHandler = (e) => {
+            e.preventDefault();
+            this.buttons[action] = true;
+            btn.style.transform = 'scale(0.9)';
+            
+            // 技能按钮进入瞄准模式
+            if (action === 'skill1' || action === 'skill2') {
+                this.aiming = action;
+            }
+        };
+        
+        const endHandler = (e) => {
+            e.preventDefault();
+            this.buttons[action] = false;
+            btn.style.transform = 'scale(1)';
+            
+            // 释放技能瞄准
+            if (this.aiming === action) {
+                this.aiming = null;
+            }
+        };
+        
+        btn.addEventListener('touchstart', startHandler, { passive: false });
+        btn.addEventListener('touchend', endHandler, { passive: false });
+        btn.addEventListener('touchcancel', endHandler, { passive: false });
+        btn.addEventListener('mousedown', startHandler);
+        btn.addEventListener('mouseup', endHandler);
+        btn.addEventListener('mouseleave', endHandler);
+    }
+    
+    updateJoystick(clientX, clientY) {
+        const dx = clientX - this.joystick.startX;
+        const dy = clientY - this.joystick.startY;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        const maxDist = CONFIG.INPUT.joystickRadius;
+        
+        if (dist > maxDist) {
+            const scale = maxDist / dist;
+            this.joystick.dx = dx * scale;
+            this.joystick.dy = dy * scale;
+            this.joystick.magnitude = 1;
+        } else {
+            this.joystick.dx = dx;
+            this.joystick.dy = dy;
+            this.joystick.magnitude = dist / maxDist;
+        }
+        
+        this.joystick.angle = Math.atan2(dy, dx);
+    }
+    
+    updateJoystickVisual(thumb) {
+        if (!this.joystick.active) return;
+        
+        const maxDist = CONFIG.INPUT.joystickRadius;
+        const thumbDist = Math.min(
+            Math.sqrt(this.joystick.dx * this.joystick.dx + this.joystick.dy * this.joystick.dy),
+            maxDist
+        );
+        
+        const angle = this.joystick.angle;
+        const x = Math.cos(angle) * thumbDist;
+        const y = Math.sin(angle) * thumbDist;
+        
+        thumb.style.left = `calc(50% + ${x}px)`;
+        thumb.style.top = `calc(50% + ${y}px)`;
+    }
+    
+    handleMouseMove(e) {
+        // PC端用鼠标位置作为摇杆方向（简化）
+        const rect = document.getElementById('gameCanvas').getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        
+        // 如果点击在左半屏，当作摇杆
+        if (x < rect.width / 2) {
+            const centerX = rect.width * 0.15;
+            const centerY = rect.height * 0.7;
+            
+            this.joystick.active = true;
+            this.joystick.startX = centerX;
+            this.joystick.startY = centerY;
+            this.joystick.currentX = x;
+            this.joystick.currentY = y;
+            
+            this.updateJoystick(x, y);
+        }
+    }
+    
+    handleKeyboard(keys) {
+        // WASD移动
+        let dx = 0;
+        let dy = 0;
+        
+        if (keys['w'] || keys['W'] || keys['ArrowUp']) dy -= 1;
+        if (keys['s'] || keys['S'] || keys['ArrowDown']) dy += 1;
+        if (keys['a'] || keys['A'] || keys['ArrowLeft']) dx -= 1;
+        if (keys['d'] || keys['D'] || keys['ArrowRight']) dx += 1;
+        
+        if (dx !== 0 || dy !== 0) {
+            this.joystick.active = true;
+            const len = Math.sqrt(dx * dx + dy * dy);
+            this.joystick.dx = (dx / len) * CONFIG.INPUT.joystickRadius;
+            this.joystick.dy = (dy / len) * CONFIG.INPUT.joystickRadius;
+            this.joystick.magnitude = 1;
+            this.joystick.angle = Math.atan2(dy, dx);
+        } else {
+            this.joystick.active = false;
+            this.joystick.magnitude = 0;
+        }
+        
+        // 技能按键
+        this.buttons.attack = keys[' '] || keys['j'] || keys['J'] || false;
+        this.buttons.skill1 = keys['q'] || keys['Q'] || false;
+        this.buttons.skill2 = keys['e'] || keys['E'] || false;
+        this.buttons.recall = keys['b'] || keys['B'] || false;
+    }
+    
+    // 获取移动方向向量（归一化）
+    getMovement() {
+        if (!this.joystick.active || this.joystick.magnitude < 0.1) {
+            return { x: 0, y: 0 };
+        }
+        return {
+            x: Math.cos(this.joystick.angle),
+            y: Math.sin(this.joystick.angle)
+        };
+    }
+    
+    // 获取移动速度比例
+    getMovementSpeed() {
+        return this.joystick.magnitude;
+    }
+    
+    // 检查按钮是否被按下（瞬时触发，按下后自动重置）
+    consumeButton(action) {
+        if (this.buttons[action]) {
+            // 对于攻击和技能，消费后重置
+            if (action !== 'attack') {
+                this.buttons[action] = false;
+            }
+            return true;
+        }
+        return false;
+    }
+    
+    // 更新瞄准位置（基于摄像机）
+    updateAiming(cameraX, cameraY, screenWidth, screenHeight) {
+        if (!this.aiming) return;
+        
+        // 简化：瞄准方向与移动方向相同，或基于屏幕中心
+        // 实际游戏中应该根据第二次触摸位置计算
+        // 这里简化为面向移动方向或默认前方
+        if (this.joystick.active) {
+            this.aimX = Math.cos(this.joystick.angle) * 200;
+            this.aimY = Math.sin(this.joystick.angle) * 200;
+        } else {
+            this.aimX = 200;
+            this.aimY = 0;
+        }
+    }
+}
+
+
+/**
+ * Mini MOBA - 实体系统
+ * 包含：游戏对象基类、英雄、小兵、防御塔、野怪、基地、子弹/特效
+ */
+
+// ===== 基类 =====
+class Entity {
+    constructor(x, y, radius, team) {
+        this.id = Math.random().toString(36).substr(2, 9);
+        this.x = x;
+        this.y = y;
+        this.radius = radius;
+        this.team = team; // 'blue' | 'red' | 'neutral'
+        this.hp = 100;
+        this.maxHp = 100;
+        this.atk = 10;
+        this.def = 0;
+        this.spd = 100;
+        this.level = 1;
+        this.dead = false;
+        this.target = null;
+        this.attackCooldown = 0;
+        this.type = 'entity';
+        this.stunned = 0; // 眩晕时间（秒）
+        this.hitFlash = 0;
+        this.lastAttacker = null;
+    }
+    
+    takeDamage(damage, attacker) {
+        const actualDamage = Math.max(1, damage - this.def);
+        this.hp -= actualDamage;
+        
+        // 记录最后攻击者
+        if (attacker && !attacker.dead) {
+            this.lastAttacker = attacker;
+        }
+        
+        // 受伤闪烁效果
+        this.hitFlash = 0.15;
+        
+        if (this.hp <= 0) {
+            this.hp = 0;
+            this.dead = true;
+            this.onDeath(attacker);
+        }
+        
+        return actualDamage;
+    }
+    
+    heal(amount) {
+        this.hp = Math.min(this.maxHp, this.hp + amount);
+    }
+    
+    onDeath(killer) {
+        // 子类重写
+    }
+    
+    update(dt) {
+        if (this.dead) return;
+        
+        if (this.attackCooldown > 0) {
+            this.attackCooldown -= dt;
+        }
+        
+        if (this.hitFlash > 0) {
+            this.hitFlash -= dt;
+        }
+        
+        if (this.stunned > 0) {
+            this.stunned -= dt;
+            if (this.stunned < 0) this.stunned = 0;
+        }
+    }
+    
+    render(ctx) {
+        // 子类重写
+    }
+    
+    renderHealthBar(ctx) {
+        if (this.dead || this.hp >= this.maxHp) return;
+        
+        const barWidth = 40;
+        const barHeight = 4;
+        const x = this.x - barWidth / 2;
+        const y = this.y - this.radius - 10;
+        
+        ctx.fillStyle = '#333';
+        ctx.fillRect(x, y, barWidth, barHeight);
+        
+        const hpPercent = this.hp / this.maxHp;
+        const color = hpPercent > 0.5 ? '#4caf50' : hpPercent > 0.25 ? '#ff9800' : '#f44336';
+        ctx.fillStyle = color;
+        ctx.fillRect(x, y, barWidth * hpPercent, barHeight);
+    }
+    
+    distanceTo(other) {
+        const dx = this.x - other.x;
+        const dy = this.y - other.y;
+        return Math.sqrt(dx * dx + dy * dy);
+    }
+    
+    angleTo(other) {
+        return Math.atan2(other.y - this.y, other.x - this.x);
+    }
+}
+
+// ===== 英雄 =====
+class Hero extends Entity {
+    constructor(x, y, team, heroType) {
+        const config = CONFIG.HEROES[heroType];
+        super(x, y, 25, team);
+        
+        this.isHero = true;
+        this.type = 'hero';
+        this.heroType = heroType;
+        this.name = config.name;
+        this.icon = config.icon;
+        
+        this.maxHp = config.hp;
+        this.hp = config.hp;
+        this.baseAtk = config.atk;
+        this.atk = config.atk;
+        this.baseDef = config.def;
+        this.def = config.def;
+        this.baseSpd = config.spd;
+        this.spd = config.spd;
+        this.range = config.range;
+        
+        this.exp = 0;
+        this.gold = 0;
+        this.items = [];
+        
+        this.skill1Cd = 0;
+        this.skill2Cd = 0;
+        this.skill1MaxCd = config.skill1.cd;
+        this.skill2MaxCd = config.skill2.cd;
+        
+        this.kills = 0;
+        this.deaths = 0;
+        this.assists = 0;
+        
+        this.recalling = false;
+        this.recallTime = 0;
+        this.invulnerable = false;
+        
+        this.shield = 0;
+        this.burningTargets = new Set();
+        
+        // 动画
+        this.animFrame = 0;
+        this.animTimer = 0;
+    }
+    
+    update(dt, game) {
+        super.update(dt);
+        
+        if (this.dead) return;
+        
+        // 技能冷却
+        if (this.skill1Cd > 0) this.skill1Cd -= dt;
+        if (this.skill2Cd > 0) this.skill2Cd -= dt;
+        
+        // 回城
+        if (this.recalling) {
+            this.recallTime -= dt;
+            if (this.recallTime <= 0) {
+                this.recalling = false;
+                this.fullHeal();
+                // 传送回泉水
+                const spawn = CONFIG.TEAMS[this.team.toUpperCase()];
+                this.x = spawn.spawnX;
+                this.y = spawn.spawnY;
+            }
+        }
+        
+        // 基地回血
+        const base = game.getBase(this.team);
+        if (base && this.distanceTo(base) < 150) {
+            this.heal(CONFIG.BASE.regen * dt);
+        }
+        
+        // 灼烧效果处理
+        for (const targetId of this.burningTargets) {
+            const target = game.getEntityById(targetId);
+            if (target && !target.dead) {
+                // 灼烧伤害在game-logic中处理
+            }
+        }
+        
+        // 动画
+        this.animTimer += dt;
+        if (this.animTimer > 0.2) {
+            this.animFrame = (this.animFrame + 1) % 4;
+            this.animTimer = 0;
+        }
+    }
+    
+    move(dx, dy, dt) {
+        if (this.dead || this.recalling || this.stunned > 0) return;
+        
+        const speed = this.spd * dt;
+        this.x += dx * speed;
+        this.y += dy * speed;
+        
+        // 边界限制
+        this.x = Math.max(this.radius, Math.min(CONFIG.WORLD.WIDTH - this.radius, this.x));
+        this.y = Math.max(this.radius, Math.min(CONFIG.WORLD.HEIGHT - this.radius, this.y));
+    }
+    
+    attack(target) {
+        if (this.dead || this.attackCooldown > 0 || this.stunned > 0 || this.recalling) return false;
+        
+        const dist = this.distanceTo(target);
+        if (dist > this.range + target.radius) return false;
+        
+        this.attackCooldown = 0.5; // 攻击间隔
+        
+        // 计算伤害
+        let damage = this.atk;
+        
+        // 暴击
+        const critChance = this.getCritChance();
+        if (Math.random() < critChance) {
+            damage *= 2;
+        }
+        
+        // 背刺加成（刺客被动）
+        if (this.heroType === 'assassin') {
+            const angle = Math.abs(this.angleTo(target) - target.angleTo(this));
+            if (angle < 1) { // 背后
+                damage *= 1.3;
+            }
+        }
+        
+        target.takeDamage(damage, this);
+        
+        // 吸血
+        const lifesteal = this.getLifesteal();
+        if (lifesteal > 0) {
+            this.heal(damage * lifesteal);
+        }
+        
+        // 灼烧（法师被动）
+        if (this.heroType === 'mage') {
+            this.burningTargets.add(target.id);
+            setTimeout(() => this.burningTargets.delete(target.id), 2000);
+        }
+        
+        return true;
+    }
+    
+    useSkill1(game, targetX, targetY) {
+        if (this.dead || this.skill1Cd > 0 || this.stunned > 0 || this.recalling) return false;
+        
+        this.skill1Cd = this.skill1MaxCd;
+        const config = CONFIG.HEROES[this.heroType];
+        
+        switch (this.heroType) {
+            case 'tank':
+                // 冲锋：向目标方向突进
+                const angle = Math.atan2(targetY - this.y, targetX - this.x);
+                const dashDist = config.skill1.range;
+                this.x += Math.cos(angle) * dashDist;
+                this.y += Math.sin(angle) * dashDist;
+                
+                // 撞击敌人眩晕
+                for (const entity of game.entities) {
+                    if (entity.team !== this.team && !entity.dead && entity !== this) {
+                        if (this.distanceTo(entity) < 80) {
+                            entity.stunned = 1; // 眩晕1秒
+                        }
+                    }
+                }
+                break;
+                
+            case 'mage':
+                // 火球：发射火球
+                game.addProjectile(new Projectile(
+                    this.x, this.y,
+                    targetX, targetY,
+                    this.team, 'fireball',
+                    this.atk * 1.5,
+                    300
+                ));
+                break;
+                
+            case 'assassin':
+                // 瞬步
+                const dist = Math.sqrt((targetX - this.x) ** 2 + (targetY - this.y) ** 2);
+                const maxDist = config.skill1.range;
+                const ratio = Math.min(1, maxDist / dist);
+                this.x += (targetX - this.x) * ratio;
+                this.y += (targetY - this.y) * ratio;
+                break;
+        }
+        
+        return true;
+    }
+    
+    useSkill2(game, targetX, targetY) {
+        if (this.dead || this.skill2Cd > 0 || this.stunned > 0 || this.recalling) return false;
+        
+        this.skill2Cd = this.skill2MaxCd;
+        
+        switch (this.heroType) {
+            case 'tank':
+                // 护盾
+                this.shield = this.maxHp * 0.3;
+                setTimeout(() => this.shield = 0, 3000);
+                break;
+                
+            case 'mage':
+                // 烈焰风暴：范围伤害
+                for (const entity of game.entities) {
+                    if (entity.team !== this.team && !entity.dead && entity !== this) {
+                        if (this.distanceTo(entity) < 200) {
+                            entity.takeDamage(this.atk * 1.2, this);
+                        }
+                    }
+                }
+                break;
+                
+            case 'assassin':
+                // 刀锋旋风：对周围敌人造成多次伤害
+                for (let i = 0; i < 3; i++) {
+                    setTimeout(() => {
+                        for (const entity of game.entities) {
+                            if (entity.team !== this.team && !entity.dead && entity !== this) {
+                                if (this.distanceTo(entity) < 100) {
+                                    entity.takeDamage(this.atk * 0.8, this);
+                                }
+                            }
+                        }
+                    }, i * 300);
+                }
+                break;
+        }
+        
+        return true;
+    }
+    
+    startRecall() {
+        if (this.stunned > 0) return;
+        const base = CONFIG.TEAMS[this.team.toUpperCase()];
+        const distToBase = Math.sqrt((this.x - base.spawnX) ** 2 + (this.y - base.spawnY) ** 2);
+        if (distToBase < 200) {
+            this.recalling = true;
+            this.recallTime = 3; // 3秒回城
+        }
+    }
+    
+    cancelRecall() {
+        this.recalling = false;
+        this.recallTime = 0;
+    }
+    
+    fullHeal() {
+        this.hp = this.maxHp;
+        this.dead = false;
+    }
+    
+    gainExp(amount) {
+        this.exp += amount;
+        this.checkLevelUp();
+    }
+    
+    checkLevelUp() {
+        for (let i = this.level; i < CONFIG.LEVELS.length; i++) {
+            const levelData = CONFIG.LEVELS[i];
+            if (this.exp >= levelData.expNeed) {
+                this.level = levelData.level;
+                this.maxHp += levelData.hpBonus;
+                this.hp += levelData.hpBonus;
+                this.atk += levelData.atkBonus;
+            }
+        }
+    }
+    
+    buyItem(itemId) {
+        const item = CONFIG.ITEMS.find(i => i.id === itemId);
+        if (!item || this.gold < item.price) return false;
+        if (this.items.length >= 3) return false;
+        
+        this.gold -= item.price;
+        this.items.push(item);
+        this.applyItemStats();
+        return true;
+    }
+    
+    applyItemStats() {
+        // 重置为基础属性
+        const config = CONFIG.HEROES[this.heroType];
+        this.maxHp = config.hp + (this.level - 1) * 50;
+        this.atk = config.atk + (this.level - 1) * 5;
+        this.def = config.def;
+        this.spd = config.spd;
+        
+        // 应用装备加成
+        for (const item of this.items) {
+            if (item.hp) this.maxHp += item.hp;
+            if (item.atk) this.atk += item.atk;
+            if (item.def) this.def += item.def;
+            if (item.spd) this.spd += item.spd;
+        }
+        
+        this.hp = Math.min(this.hp, this.maxHp);
+    }
+    
+    getCritChance() {
+        let crit = 0;
+        for (const item of this.items) {
+            if (item.crit) crit += item.crit;
+        }
+        return crit;
+    }
+    
+    getLifesteal() {
+        let ls = 0;
+        for (const item of this.items) {
+            if (item.lifesteal) ls += item.lifesteal;
+        }
+        return ls;
+    }
+    
+    takeDamage(damage, attacker) {
+        // 坦克被动减伤
+        if (this.heroType === 'tank') {
+            damage *= 0.85;
+        }
+        
+        // 护盾吸收
+        if (this.shield > 0) {
+            const absorb = Math.min(this.shield, damage);
+            this.shield -= absorb;
+            damage -= absorb;
+        }
+        
+        return super.takeDamage(damage, attacker);
+    }
+    
+    onDeath(killer) {
+        this.deaths++;
+        
+        if (killer && killer.isHero) {
+            killer.kills++;
+            killer.gold += 300;
+            killer.gainExp(150);
+            
+            // 通知游戏逻辑记录击杀
+            if (this.game && this.game.addKillFeed) {
+                this.game.addKillFeed(killer, this);
+            }
+        }
+        
+        // 5秒后复活
+        setTimeout(() => {
+            this.respawn();
+        }, 5000);
+    }
+    
+    respawn() {
+        const spawn = CONFIG.TEAMS[this.team.toUpperCase()];
+        this.x = spawn.spawnX;
+        this.y = spawn.spawnY;
+        this.fullHeal();
+        this.skill1Cd = 0;
+        this.skill2Cd = 0;
+        this.shield = 0;
+        this.recalling = false;
+    }
+    
+    render(ctx) {
+        if (this.dead) return;
+        
+        ctx.save();
+        
+        // 受伤闪烁
+        if (this.hitFlash > 0) {
+            ctx.globalAlpha = 0.7;
+        }
+        
+        // 护盾效果
+        if (this.shield > 0) {
+            ctx.strokeStyle = '#4a9eff';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.radius + 5, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+        
+        // 回城效果
+        if (this.recalling) {
+            ctx.strokeStyle = '#ffd700';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([5, 5]);
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.radius + 10 + Math.sin(Date.now() / 200) * 5, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+        
+        // 眩晕效果
+        if (this.stunned > 0) {
+            ctx.fillStyle = '#ffd700';
+            ctx.font = '20px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText('💫', this.x, this.y - this.radius - 15);
+        }
+        
+        // 英雄主体
+        const teamColor = this.team === 'blue' ? '#4a9eff' : '#ff4a4a';
+        ctx.fillStyle = teamColor;
+        
+        // 根据英雄类型绘制不同形状
+        switch (this.heroType) {
+            case 'tank':
+                // 大方块
+                ctx.fillRect(this.x - this.radius, this.y - this.radius, this.radius * 2, this.radius * 2);
+                break;
+            case 'mage':
+                // 菱形
+                ctx.beginPath();
+                ctx.moveTo(this.x, this.y - this.radius);
+                ctx.lineTo(this.x + this.radius, this.y);
+                ctx.lineTo(this.x, this.y + this.radius);
+                ctx.lineTo(this.x - this.radius, this.y);
+                ctx.closePath();
+                ctx.fill();
+                break;
+            case 'assassin':
+                // 三角形
+                ctx.beginPath();
+                ctx.moveTo(this.x, this.y - this.radius);
+                ctx.lineTo(this.x + this.radius, this.y + this.radius);
+                ctx.lineTo(this.x - this.radius, this.y + this.radius);
+                ctx.closePath();
+                ctx.fill();
+                break;
+        }
+        
+        // 边框
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        
+        // 图标
+        ctx.font = '16px Arial';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#fff';
+        ctx.fillText(this.icon, this.x, this.y);
+        
+        ctx.restore();
+        
+        // 血条
+        this.renderHealthBar(ctx);
+    }
+}
+
+// ===== 小兵 =====
+class Minion extends Entity {
+    constructor(x, y, team) {
+        super(x, y, 15, team);
+        this.type = 'minion';
+        this.maxHp = CONFIG.MINION.hp;
+        this.hp = CONFIG.MINION.hp;
+        this.atk = CONFIG.MINION.atk;
+        this.def = CONFIG.MINION.def;
+        this.spd = CONFIG.MINION.spd;
+        this.waypoint = 0;
+        this.path = [];
+    }
+    
+    update(dt, game) {
+        super.update(dt);
+        
+        if (this.dead) return;
+        
+        // 寻找目标
+        let target = this.findTarget(game);
+        
+        if (target) {
+            // 攻击目标
+            const dist = this.distanceTo(target);
+            if (dist <= this.range + target.radius) {
+                if (this.attackCooldown <= 0) {
+                    this.attackCooldown = 1;
+                    target.takeDamage(this.atk, this);
+                }
+            } else {
+                // 向目标移动
+                const angle = this.angleTo(target);
+                this.x += Math.cos(angle) * this.spd * dt;
+                this.y += Math.sin(angle) * this.spd * dt;
+            }
+        } else {
+            // 沿兵线前进
+            this.moveAlongLane(dt);
+        }
+    }
+    
+    findTarget(game) {
+        let closest = null;
+        let closestDist = Infinity;
+        
+        for (const entity of game.entities) {
+            if (entity.dead || entity === this) continue;
+            
+            // 优先攻击敌方小兵
+            if (entity.team !== this.team && (entity.type === 'minion' || entity.type === 'hero')) {
+                const dist = this.distanceTo(entity);
+                if (dist < 200 && dist < closestDist) {
+                    closest = entity;
+                    closestDist = dist;
+                }
+            }
+        }
+        
+        // 如果没有小兵，攻击防御塔
+        if (!closest) {
+            for (const entity of game.entities) {
+                if (entity.dead || entity.team === this.team) continue;
+                if (entity.type === 'tower' || entity.type === 'base') {
+                    const dist = this.distanceTo(entity);
+                    if (dist < 250 && dist < closestDist) {
+                        closest = entity;
+                        closestDist = dist;
+                    }
+                }
+            }
+        }
+        
+        return closest;
+    }
+    
+    moveAlongLane(dt) {
+        // 简化的兵线移动：向敌方基地移动
+        const targetBase = this.team === 'blue' ? CONFIG.MAP.bases[1] : CONFIG.MAP.bases[0];
+        const angle = Math.atan2(targetBase.y - this.y, targetBase.x - this.x);
+        this.x += Math.cos(angle) * this.spd * dt;
+        this.y += Math.sin(angle) * this.spd * dt;
+    }
+    
+    onDeath(killer) {
+        if (killer && killer.isHero) {
+            killer.gold += CONFIG.MINION.gold;
+            killer.gainExp(CONFIG.MINION.exp);
+        }
+    }
+    
+    render(ctx) {
+        if (this.dead) return;
+        
+        const color = this.team === 'blue' ? '#4a9eff' : '#ff4a4a';
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+        ctx.fill();
+        
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        
+        this.renderHealthBar(ctx);
+    }
+}
+
+// ===== 防御塔 =====
+class Tower extends Entity {
+    constructor(x, y, team, tier) {
+        super(x, y, 35, team);
+        this.type = 'tower';
+        this.tier = tier;
+        this.maxHp = CONFIG.TOWER.hp;
+        this.hp = CONFIG.TOWER.hp;
+        this.atk = CONFIG.TOWER.atk;
+        this.range = CONFIG.TOWER.range;
+        this.attackSpeed = CONFIG.TOWER.attackSpeed;
+    }
+    
+    update(dt, game) {
+        super.update(dt);
+        
+        if (this.dead) return;
+        
+        // 保存game引用
+        this.game = game;
+        
+        if (this.attackCooldown <= 0) {
+            const target = this.findTarget(game);
+            if (target) {
+                this.attackCooldown = 1 / this.attackSpeed;
+                const damage = target.type === 'minion' ? this.atk * 2 : this.atk;
+                target.takeDamage(damage, this);
+                
+                // 创建子弹视觉效果
+                game.engine.addParticle(
+                    this.x, this.y,
+                    this.team === 'blue' ? '#4a9eff' : '#ff4a4a',
+                    3, 200, 0.3
+                );
+            }
+        }
+    }
+    
+    findTarget(game) {
+        let closest = null;
+        let closestDist = Infinity;
+        
+        // 优先攻击小兵
+        for (const entity of game.entities) {
+            if (entity.dead || entity.team === this.team) continue;
+            if (entity.type === 'minion' || entity.type === 'hero') {
+                const dist = this.distanceTo(entity);
+                if (dist <= this.range && dist < closestDist) {
+                    closest = entity;
+                    closestDist = dist;
+                }
+            }
+        }
+        
+        return closest;
+    }
+    
+    onDeath(killer) {
+        if (killer && killer.isHero && this.game) {
+            // 团队金币奖励
+            for (const hero of this.game.heroes) {
+                if (hero.team === killer.team) {
+                    hero.gold += CONFIG.TOWER.gold;
+                }
+            }
+        }
+    }
+    
+    render(ctx) {
+        if (this.dead) return;
+        
+        const color = this.team === 'blue' ? '#4a9eff' : '#ff4a4a';
+        
+        // 塔基
+        ctx.fillStyle = '#666';
+        ctx.fillRect(this.x - 30, this.y - 30, 60, 60);
+        
+        // 塔身
+        ctx.fillStyle = color;
+        ctx.fillRect(this.x - 20, this.y - 40, 40, 50);
+        
+        // 塔顶
+        ctx.beginPath();
+        ctx.moveTo(this.x - 25, this.y - 40);
+        ctx.lineTo(this.x, this.y - 60);
+        ctx.lineTo(this.x + 25, this.y - 40);
+        ctx.closePath();
+        ctx.fill();
+        
+        // 攻击范围指示（调试时显示）
+        // ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+        // ctx.beginPath();
+        // ctx.arc(this.x, this.y, this.range, 0, Math.PI * 2);
+        // ctx.stroke();
+        
+        this.renderHealthBar(ctx);
+    }
+}
+
+// ===== 基地 =====
+class Base extends Entity {
+    constructor(x, y, team) {
+        super(x, y, 50, team);
+        this.type = 'base';
+        this.maxHp = CONFIG.BASE.hp;
+        this.hp = CONFIG.BASE.hp;
+    }
+    
+    update(dt) {
+        super.update(dt);
+        if (!this.dead) {
+            this.heal(CONFIG.BASE.regen * dt);
+        }
+    }
+    
+    render(ctx) {
+        if (this.dead) return;
+        
+        const color = this.team === 'blue' ? '#4a9eff' : '#ff4a4a';
+        
+        // 外圈
+        ctx.fillStyle = color;
+        ctx.globalAlpha = 0.3;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, 60, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        
+        // 主体
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, 40, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // 水晶
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.moveTo(this.x, this.y - 25);
+        ctx.lineTo(this.x + 20, this.y);
+        ctx.lineTo(this.x, this.y + 25);
+        ctx.lineTo(this.x - 20, this.y);
+        ctx.closePath();
+        ctx.fill();
+        
+        this.renderHealthBar(ctx);
+    }
+}
+
+// ===== 野怪 =====
+class JungleMonster extends Entity {
+    constructor(x, y, type) {
+        const config = type === 'big' ? CONFIG.JUNGLE.big : CONFIG.JUNGLE.small;
+        super(x, y, type === 'big' ? 30 : 20, 'neutral');
+        this.type = 'jungle';
+        this.monsterType = type;
+        this.maxHp = config.hp;
+        this.hp = config.hp;
+        this.atk = config.atk;
+        this.def = config.def;
+        this.goldReward = config.gold;
+        this.expReward = config.exp;
+        this.respawnTime = config.respawn;
+        this.respawnTimer = 0;
+        this.dead = false;
+    }
+    
+    update(dt, game) {
+        if (this.dead) {
+            this.respawnTimer -= dt;
+            if (this.respawnTimer <= 0) {
+                this.respawn();
+            }
+            return;
+        }
+        
+        super.update(dt);
+        
+        // 攻击范围内的敌人
+        if (this.attackCooldown <= 0) {
+            for (const entity of game.entities) {
+                if (entity.dead || entity.type !== 'hero') continue;
+                if (this.distanceTo(entity) < 80) {
+                    this.attackCooldown = 1.5;
+                    entity.takeDamage(this.atk, this);
+                    break;
+                }
+            }
+        }
+    }
+    
+    takeDamage(damage, attacker) {
+        const actual = super.takeDamage(damage, attacker);
+        
+        // 反击
+        if (!this.dead && attacker && this.distanceTo(attacker) < 100) {
+            if (this.attackCooldown <= 0) {
+                this.attackCooldown = 1.5;
+                attacker.takeDamage(this.atk, this);
+            }
+        }
+        
+        return actual;
+    }
+    
+    onDeath(killer) {
+        if (killer && killer.isHero) {
+            killer.gold += this.goldReward;
+            killer.gainExp(this.expReward);
+        }
+        this.respawnTimer = this.respawnTime;
+    }
+    
+    respawn() {
+        this.hp = this.maxHp;
+        this.dead = false;
+        this.attackCooldown = 0;
+    }
+    
+    render(ctx) {
+        if (this.dead) return;
+        
+        ctx.fillStyle = '#8B4513';
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+        ctx.fill();
+        
+        ctx.fillStyle = '#fff';
+        ctx.font = `${this.radius}px Arial`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(this.monsterType === 'big' ? '👹' : '👾', this.x, this.y);
+        
+        this.renderHealthBar(ctx);
+    }
+}
+
+// ===== 子弹/投射物 =====
+class Projectile {
+    constructor(x, y, targetX, targetY, team, type, damage, speed) {
+        this.x = x;
+        this.y = y;
+        this.team = team;
+        this.type = type;
+        this.damage = damage;
+        this.speed = speed;
+        this.dead = false;
+        this.radius = 10;
+        
+        const angle = Math.atan2(targetY - y, targetX - x);
+        this.vx = Math.cos(angle) * speed;
+        this.vy = Math.sin(angle) * speed;
+        
+        this.maxDistance = 500;
+        this.traveled = 0;
+    }
+    
+    update(dt, game) {
+        if (this.dead) return;
+        
+        const dx = this.vx * dt;
+        const dy = this.vy * dt;
+        this.x += dx;
+        this.y += dy;
+        this.traveled += Math.sqrt(dx * dx + dy * dy);
+        
+        // 检查碰撞
+        for (const entity of game.entities) {
+            if (entity.dead || entity.team === this.team) continue;
+            if (GameEngine.circleCollision(this.x, this.y, this.radius, entity.x, entity.y, entity.radius)) {
+                entity.takeDamage(this.damage, null);
+                this.dead = true;
+                
+                // 爆炸效果
+                for (let i = 0; i < 8; i++) {
+                    game.engine.addParticle(
+                        this.x, this.y,
+                        '#ff6600', 4, 100, 0.5
+                    );
+                }
+                break;
+            }
+        }
+        
+        // 超出距离
+        if (this.traveled > this.maxDistance) {
+            this.dead = true;
+        }
+        
+        // 超出边界
+        if (this.x < 0 || this.x > CONFIG.WORLD.WIDTH || this.y < 0 || this.y > CONFIG.WORLD.HEIGHT) {
+            this.dead = true;
+        }
+    }
+    
+    render(ctx) {
+        if (this.dead) return;
+        
+        ctx.fillStyle = '#ff6600';
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // 尾焰
+        ctx.fillStyle = 'rgba(255, 100, 0, 0.5)';
+        ctx.beginPath();
+        ctx.arc(this.x - this.vx * 0.02, this.y - this.vy * 0.02, this.radius * 0.7, 0, Math.PI * 2);
+        ctx.fill();
+    }
+}
+
+
+/**
+ * Mini MOBA - 游戏主逻辑
+ * 负责：游戏状态管理、实体管理、游戏循环、胜负判定、小兵生成
+ */
+
+class GameLogic {
+    constructor(engine, input, ui, network) {
+        this.engine = engine;
+        this.input = input;
+        this.ui = ui;
+        this.network = network;
+        
+        // 游戏状态
+        this.state = 'menu'; // menu | heroSelect | waiting | playing | result
+        this.gameTime = 0;
+        this.running = false;
+        
+        // 实体列表
+        this.entities = [];
+        this.heroes = [];
+        this.projectiles = [];
+        this.localHero = null;
+        
+        // 队伍数据
+        this.teams = {
+            blue: { kills: 0, towers: 2 },
+            red: { kills: 0, towers: 2 }
+        };
+        
+        // 小兵生成
+        this.minionTimer = 0;
+        this.minionSpawnInterval = CONFIG.MINION.spawnInterval;
+        
+        // 击杀记录
+        this.killFeed = [];
+        
+        // 网络同步数据
+        this.isHost = false;
+        this.roomId = null;
+        this.players = []; // { id, team, heroType, ready }
+        
+        // 绑定网络回调
+        if (this.network) {
+            this.network.onGameState = (state) => this.handleNetworkState(state);
+            this.network.onPlayerInput = (playerId, input) => this.handleRemoteInput(playerId, input);
+            this.network.onPlayerJoin = (playerId) => this.handlePlayerJoin(playerId);
+            this.network.onPlayerLeave = (playerId) => this.handlePlayerLeave(playerId);
+        }
+    }
+    
+    // ===== 游戏流程控制 =====
+    
+    startLocalGame() {
+        // 单机模式：创建AI对手
+        this.isHost = true;
+        this.players = [
+            { id: 'local', team: 'blue', heroType: null, ready: false },
+            { id: 'ai', team: 'red', heroType: 'tank', ready: true }
+        ];
+        this.state = 'heroSelect';
+        this.ui.showHeroSelect();
+    }
+    
+    createRoom() {
+        if (!this.network) return;
+        
+        this.isHost = true;
+        this.roomId = this.network.createRoom();
+        this.players = [{ id: 'local', team: 'blue', heroType: null, ready: false }];
+        
+        this.ui.showRoomCreated(this.roomId, this.players);
+    }
+    
+    joinRoom(roomId) {
+        if (!this.network) return;
+        
+        this.isHost = false;
+        this.roomId = roomId;
+        this.network.joinRoom(roomId, (success) => {
+            if (success) {
+                this.ui.showJoinSuccess();
+                this.state = 'heroSelect';
+                this.ui.showHeroSelect();
+            } else {
+                this.ui.showJoinFailed();
+            }
+        });
+    }
+    
+    selectHero(heroType) {
+        const player = this.players.find(p => p.id === 'local');
+        if (player) {
+            player.heroType = heroType;
+            player.ready = true;
+        }
+        
+        // 通知其他玩家
+        if (this.network && this.roomId) {
+            this.network.broadcast({ type: 'heroSelected', heroType });
+        }
+        
+        this.ui.updateHeroSelection(this.players);
+        
+        // 检查是否所有玩家都准备好了
+        if (this.players.every(p => p.ready)) {
+            this.ui.enableStartButton();
+            
+            // 单机模式或自动开始：直接开始游戏
+            if (this.players.length <= 2 && this.players.some(p => p.id === 'ai')) {
+                setTimeout(() => this.startGame(), 500);
+            }
+        }
+    }
+    
+    startGame() {
+        if (!this.isHost) return;
+        
+        // 分配队伍
+        let blueCount = 0;
+        let redCount = 0;
+        for (const player of this.players) {
+            if (blueCount <= redCount) {
+                player.team = 'blue';
+                blueCount++;
+            } else {
+                player.team = 'red';
+                redCount++;
+            }
+        }
+        
+        // 广播游戏开始
+        if (this.network) {
+            this.network.broadcast({
+                type: 'gameStart',
+                players: this.players,
+                seed: Math.random()
+            });
+        }
+        
+        this.initGame();
+    }
+    
+    initGame() {
+        // 清空旧实体
+        this.entities = [];
+        this.heroes = [];
+        this.projectiles = [];
+        this.engine.entities = [];
+        
+        // 创建基地
+        for (const baseConfig of CONFIG.MAP.bases) {
+            const base = new Base(baseConfig.x, baseConfig.y, baseConfig.team);
+            this.addEntity(base);
+        }
+        
+        // 创建防御塔
+        for (const towerConfig of CONFIG.MAP.towers) {
+            const tower = new Tower(towerConfig.x, towerConfig.y, towerConfig.team, towerConfig.tier);
+            this.addEntity(tower);
+        }
+        
+        // 创建野怪
+        for (const jungleConfig of CONFIG.MAP.jungle) {
+            const monster = new JungleMonster(jungleConfig.x, jungleConfig.y, jungleConfig.type);
+            this.addEntity(monster);
+        }
+        
+        // 创建英雄
+        for (const player of this.players) {
+            const spawn = CONFIG.TEAMS[player.team.toUpperCase()];
+            const hero = new Hero(spawn.spawnX, spawn.spawnY, player.team, player.heroType);
+            hero.playerId = player.id;
+            hero.game = this; // 设置游戏引用，用于击杀记录
+            this.addEntity(hero);
+            this.heroes.push(hero);
+            
+            if (player.id === 'local') {
+                this.localHero = hero;
+            }
+        }
+        
+        // 初始化状态
+        this.gameTime = 0;
+        this.minionTimer = 0;
+        this.teams.blue.kills = 0;
+        this.teams.red.kills = 0;
+        this.teams.blue.towers = 2;
+        this.teams.red.towers = 2;
+        this.killFeed = [];
+        this.running = true;
+        this.state = 'playing';
+        
+        // 更新UI
+        this.ui.showGameHUD();
+        this.ui.updateHeroStatus(this.localHero);
+        
+        // 启动游戏循环
+        this.engine.start();
+    }
+    
+    // ===== 主更新循环 =====
+    
+    update(dt) {
+        if (!this.running || this.state !== 'playing') return;
+        
+        this.gameTime += dt;
+        
+        // 更新所有实体
+        for (const entity of this.entities) {
+            entity.update(dt, this);
+        }
+        
+        // 更新投射物
+        for (const proj of this.projectiles) {
+            proj.update(dt, this);
+        }
+        this.projectiles = this.projectiles.filter(p => !p.dead);
+        
+        // 清理死亡实体（保留英雄、基地、野怪）
+        this.entities = this.entities.filter(e => {
+            if (e.isHero || e.type === 'base' || e.type === 'jungle') return true;
+            return !e.dead;
+        });
+        // 合并entities和projectiles用于渲染
+        this.engine.entities = [...this.entities, ...this.projectiles];
+        
+        // 生成小兵
+        this.minionTimer += dt;
+        if (this.minionTimer >= this.minionSpawnInterval) {
+            this.minionTimer = 0;
+            this.spawnMinions();
+        }
+        
+        // 处理本地输入
+        if (this.localHero && !this.localHero.dead) {
+            this.handleLocalInput(dt);
+        }
+        
+        // 更新摄像机
+        if (this.localHero) {
+            this.engine.setCameraTarget(this.localHero.x, this.localHero.y);
+        }
+        
+        // 更新UI
+        this.ui.updateGameTime(Math.floor(this.gameTime));
+        this.ui.updateScores(this.teams.blue.kills, this.teams.red.kills);
+        
+        if (this.localHero) {
+            this.ui.updateHeroStatus(this.localHero);
+            this.ui.updateMinimap(this.engine.getMinimapDataURL());
+        }
+        
+        // 检查胜负
+        this.checkWinCondition();
+        
+        // 主机广播状态（限制频率）
+        if (this.isHost && this.network && this.network.connected) {
+            this.syncTimer = (this.syncTimer || 0) + dt;
+            if (this.syncTimer >= 1 / CONFIG.NETWORK.tickRate) {
+                this.syncTimer = 0;
+                this.broadcastGameState();
+            }
+        }
+    }
+    
+    handleLocalInput(dt) {
+        const hero = this.localHero;
+        
+        // 移动
+        const movement = this.input.getMovement();
+        if (movement.x !== 0 || movement.y !== 0) {
+            const speed = this.input.getMovementSpeed();
+            hero.move(movement.x * speed, movement.y * speed, dt);
+            hero.cancelRecall();
+            
+            // 发送移动输入到网络
+            if (this.network && !this.isHost) {
+                this.network.sendInput({
+                    type: 'move',
+                    dx: movement.x * speed,
+                    dy: movement.y * speed
+                });
+            }
+        }
+        
+        // 普通攻击
+        if (this.input.consumeButton('attack')) {
+            // 寻找攻击目标
+            let target = this.findAttackTarget(hero);
+            if (target) {
+                hero.attack(target);
+                
+                if (this.network && !this.isHost) {
+                    this.network.sendInput({
+                        type: 'attack',
+                        targetId: target.id
+                    });
+                }
+            }
+        }
+        
+        // 技能1
+        if (this.input.consumeButton('skill1')) {
+            if (hero.skill1Cd <= 0) {
+                // 简化的瞄准：使用摇杆方向或默认前方
+                const aimAngle = hero.angleTo({
+                    x: hero.x + (this.input.aimX || 200),
+                    y: hero.y + (this.input.aimY || 0)
+                });
+                const targetX = hero.x + Math.cos(aimAngle) * 200;
+                const targetY = hero.y + Math.sin(aimAngle) * 200;
+                
+                hero.useSkill1(this, targetX, targetY);
+                
+                if (this.network && !this.isHost) {
+                    this.network.sendInput({
+                        type: 'skill1',
+                        targetX, targetY
+                    });
+                }
+            }
+        }
+        
+        // 技能2
+        if (this.input.consumeButton('skill2')) {
+            if (hero.skill2Cd <= 0) {
+                const aimAngle = hero.angleTo({
+                    x: hero.x + (this.input.aimX || 200),
+                    y: hero.y + (this.input.aimY || 0)
+                });
+                const targetX = hero.x + Math.cos(aimAngle) * 200;
+                const targetY = hero.y + Math.sin(aimAngle) * 200;
+                
+                hero.useSkill2(this, targetX, targetY);
+                
+                if (this.network && !this.isHost) {
+                    this.network.sendInput({
+                        type: 'skill2',
+                        targetX, targetY
+                    });
+                }
+            }
+        }
+        
+        // 回城
+        if (this.input.consumeButton('recall')) {
+            hero.startRecall();
+            
+            if (this.network && !this.isHost) {
+                this.network.sendInput({ type: 'recall' });
+            }
+        }
+    }
+    
+    findAttackTarget(hero) {
+        let closest = null;
+        let closestDist = hero.range + 50;
+        
+        for (const entity of this.entities) {
+            if (entity.dead || entity.team === hero.team || entity === hero) continue;
+            if (entity.type !== 'hero' && entity.type !== 'minion' && entity.type !== 'tower' && entity.type !== 'base' && entity.type !== 'jungle') continue;
+            
+            const dist = hero.distanceTo(entity);
+            if (dist < closestDist) {
+                closest = entity;
+                closestDist = dist;
+            }
+        }
+        
+        return closest;
+    }
+    
+    // ===== 小兵生成 =====
+    
+    spawnMinions() {
+        for (const team of ['blue', 'red']) {
+            const spawn = CONFIG.TEAMS[team.toUpperCase()];
+            const minion = new Minion(spawn.spawnX, spawn.spawnY, team);
+            this.addEntity(minion);
+        }
+    }
+    
+    // ===== 胜负判定 =====
+    
+    checkWinCondition() {
+        // 检查基地
+        const blueBase = this.entities.find(e => e.type === 'base' && e.team === 'blue');
+        const redBase = this.entities.find(e => e.type === 'base' && e.team === 'red');
+        
+        let winner = null;
+        let reason = '';
+        
+        if (!blueBase || blueBase.dead) {
+            winner = 'red';
+            reason = '摧毁敌方基地';
+        } else if (!redBase || redBase.dead) {
+            winner = 'blue';
+            reason = '摧毁敌方基地';
+        }
+        
+        // 击杀数判定
+        if (!winner) {
+            if (this.teams.blue.kills >= CONFIG.WORLD.WIN_KILLS) {
+                winner = 'blue';
+                reason = '达到10杀';
+            } else if (this.teams.red.kills >= CONFIG.WORLD.WIN_KILLS) {
+                winner = 'red';
+                reason = '达到10杀';
+            }
+        }
+        
+        // 时间到
+        if (!winner && this.gameTime >= CONFIG.WORLD.GAME_DURATION) {
+            if (this.teams.blue.kills > this.teams.red.kills) {
+                winner = 'blue';
+                reason = '时间到，击杀数领先';
+            } else if (this.teams.red.kills > this.teams.blue.kills) {
+                winner = 'red';
+                reason = '时间到，击杀数领先';
+            } else {
+                winner = 'draw';
+                reason = '时间到，平局';
+            }
+        }
+        
+        if (winner) {
+            this.endGame(winner, reason);
+        }
+    }
+    
+    endGame(winner, reason) {
+        this.running = false;
+        this.state = 'result';
+        
+        const localTeam = this.localHero ? this.localHero.team : 'blue';
+        const isVictory = winner === 'draw' || winner === localTeam;
+        
+        // 统计
+        const stats = {
+            kills: this.localHero ? this.localHero.kills : 0,
+            deaths: this.localHero ? this.localHero.deaths : 0,
+            assists: this.localHero ? this.localHero.assists : 0,
+            gold: this.localHero ? this.localHero.gold : 0,
+            level: this.localHero ? this.localHero.level : 1
+        };
+        
+        this.ui.showResult(isVictory, reason, stats);
+    }
+    
+    // ===== 网络处理 =====
+    
+    handleNetworkState(state) {
+        if (!this.isHost) {
+            // 客户端接收主机状态同步
+            this.syncFromHost(state);
+        }
+    }
+    
+    handleRemoteInput(playerId, input) {
+        if (!this.isHost) return;
+        
+        const hero = this.heroes.find(h => h.playerId === playerId);
+        if (!hero || hero.dead) return;
+        
+        switch (input.type) {
+            case 'move':
+                hero.move(input.dx, input.dy, 1/60); // 假设60fps
+                break;
+            case 'attack':
+                const target = this.getEntityById(input.targetId);
+                if (target) hero.attack(target);
+                break;
+            case 'skill1':
+                hero.useSkill1(this, input.targetX, input.targetY);
+                break;
+            case 'skill2':
+                hero.useSkill2(this, input.targetX, input.targetY);
+                break;
+            case 'recall':
+                hero.startRecall();
+                break;
+        }
+    }
+    
+    handlePlayerJoin(playerId) {
+        const team = this.players.length % 2 === 0 ? 'blue' : 'red';
+        this.players.push({ id: playerId, team, heroType: null, ready: false });
+        this.ui.updatePlayerList(this.players);
+    }
+    
+    handlePlayerLeave(playerId) {
+        this.players = this.players.filter(p => p.id !== playerId);
+        
+        // 标记对应英雄为离线
+        const hero = this.heroes.find(h => h.playerId === playerId);
+        if (hero) {
+            hero.aiControlled = true; // 转由AI控制
+        }
+        
+        this.ui.updatePlayerList(this.players);
+    }
+    
+    broadcastGameState() {
+        if (!this.network) return;
+        
+        // 简化的状态广播
+        const state = {
+            time: this.gameTime,
+            entities: this.entities.map(e => ({
+                id: e.id,
+                x: e.x,
+                y: e.y,
+                hp: e.hp,
+                dead: e.dead
+            })),
+            heroes: this.heroes.map(h => ({
+                id: h.id,
+                x: h.x,
+                y: h.y,
+                hp: h.hp,
+                level: h.level,
+                gold: h.gold,
+                skill1Cd: h.skill1Cd,
+                skill2Cd: h.skill2Cd,
+                dead: h.dead
+            })),
+            teams: this.teams,
+            killFeed: this.killFeed.slice(-5)
+        };
+        
+        this.network.broadcast({ type: 'gameState', state });
+    }
+    
+    syncFromHost(state) {
+        // 同步实体位置
+        for (const entityState of state.entities) {
+            const entity = this.getEntityById(entityState.id);
+            if (entity) {
+                // 平滑插值
+                entity.x += (entityState.x - entity.x) * 0.3;
+                entity.y += (entityState.y - entity.y) * 0.3;
+                entity.hp = entityState.hp;
+                entity.dead = entityState.dead;
+            }
+        }
+        
+        // 同步英雄数据
+        for (const heroState of state.heroes) {
+            const hero = this.heroes.find(h => h.id === heroState.id);
+            if (hero && hero !== this.localHero) {
+                hero.x += (heroState.x - hero.x) * 0.3;
+                hero.y += (heroState.y - hero.y) * 0.3;
+                hero.hp = heroState.hp;
+                hero.level = heroState.level;
+                hero.gold = heroState.gold;
+                hero.skill1Cd = heroState.skill1Cd;
+                hero.skill2Cd = heroState.skill2Cd;
+                hero.dead = heroState.dead;
+            }
+        }
+        
+        this.gameTime = state.time;
+        this.teams = state.teams;
+        this.killFeed = state.killFeed;
+    }
+    
+    // ===== 工具方法 =====
+    
+    addEntity(entity) {
+        this.entities.push(entity);
+        this.engine.addEntity(entity);
+    }
+    
+    addProjectile(projectile) {
+        this.projectiles.push(projectile);
+        // 不在这里添加到engine.entities，由update统一处理
+    }
+    
+    getEntityById(id) {
+        return this.entities.find(e => e.id === id);
+    }
+    
+    getBase(team) {
+        return this.entities.find(e => e.type === 'base' && e.team === team);
+    }
+    
+    addKillFeed(killer, victim) {
+        const text = `${killer.name} 击杀了 ${victim.name}`;
+        this.killFeed.push({ text, time: this.gameTime });
+        this.ui.showKillFeed(text);
+        
+        // 更新击杀数
+        if (killer.team === 'blue') {
+            this.teams.blue.kills++;
+        } else {
+            this.teams.red.kills++;
+        }
+    }
+    
+    // ===== 商店 =====
+    
+    openShop() {
+        if (!this.localHero) return;
+        
+        // 检查是否在泉水附近
+        const base = this.getBase(this.localHero.team);
+        if (base && this.localHero.distanceTo(base) < 200) {
+            this.ui.showShop(this.localHero.gold, this.localHero.items);
+        } else {
+            this.ui.showMessage('只能在泉水处购买装备');
+        }
+    }
+    
+    buyItem(itemId) {
+        if (!this.localHero) return;
+        
+        const success = this.localHero.buyItem(itemId);
+        if (success) {
+            this.ui.updateShop(this.localHero.gold, this.localHero.items);
+            this.ui.updateHeroStatus(this.localHero);
+        }
+    }
+    
+    closeShop() {
+        this.ui.closeShop();
+    }
+    
+    // ===== 返回主菜单 =====
+    
+    backToMenu() {
+        this.running = false;
+        this.state = 'menu';
+        this.engine.stop();
+        this.entities = [];
+        this.heroes = [];
+        this.projectiles = [];
+        this.localHero = null;
+        this.players = [];
+        
+        if (this.network) {
+            this.network.disconnect();
+        }
+        
+        this.ui.showMainMenu();
+    }
+}
+
+
+/**
+ * Mini MOBA - P2P网络同步层
+ * 基于PeerJS实现WebRTC P2P联机
+ * 支持2-4人对战
+ */
+
+class NetworkManager {
+    constructor() {
+        this.peer = null;
+        this.connections = []; // DataConnection[] (host only)
+        this.hostConnection = null; // DataConnection (client only)
+        this.roomId = null;
+        this.isHost = false;
+        this.connected = false;
+        this.localPeerId = null;
+
+        // 回调函数（GameLogic会设置这些）
+        this.onGameState = null;
+        this.onPlayerInput = null;
+        this.onPlayerJoin = null;
+        this.onPlayerLeave = null;
+        this.onMessage = null;
+    }
+
+    // ===== 房间管理 =====
+
+    /**
+     * 创建房间（主机）
+     * 生成6位随机房间ID，初始化Peer并监听连接
+     * @returns {string} roomId
+     */
+    createRoom() {
+        this.isHost = true;
+        this.roomId = this._generateRoomId();
+        this.connections = [];
+        this.connected = true;
+
+        console.log('[Network] Creating room:', this.roomId);
+
+        this.peer = new Peer(this.roomId, CONFIG.NETWORK.peerConfig);
+
+        this.peer.on('open', (id) => {
+            this.localPeerId = id;
+            console.log('[Network] Host peer open, id:', id);
+        });
+
+        this.peer.on('connection', (conn) => {
+            console.log('[Network] Incoming connection from:', conn.peer);
+            this._setupConnection(conn);
+            this.connections.push(conn);
+
+            // 通知GameLogic有新玩家加入
+            if (this.onPlayerJoin) {
+                this.onPlayerJoin(conn.peer);
+            }
+        });
+
+        this.peer.on('error', (err) => {
+            console.error('[Network] Host peer error:', err);
+            this.connected = false;
+        });
+
+        this.peer.on('disconnected', () => {
+            console.log('[Network] Host peer disconnected from server');
+        });
+
+        return this.roomId;
+    }
+
+    /**
+     * 加入房间（客户端）
+     * 连接到主机的Peer
+     * @param {string} roomId - 房间ID
+     * @param {function(boolean)} callback - 连接结果回调
+     */
+    joinRoom(roomId, callback) {
+        this.isHost = false;
+        this.roomId = roomId;
+        this.connections = [];
+        this.hostConnection = null;
+
+        console.log('[Network] Joining room:', roomId);
+
+        // 生成随机客户端ID
+        const clientId = this._generateClientId();
+        this.peer = new Peer(clientId, CONFIG.NETWORK.peerConfig);
+
+        let callbackCalled = false;
+
+        const safeCallback = (success) => {
+            if (!callbackCalled) {
+                callbackCalled = true;
+                callback(success);
+            }
+        };
+
+        this.peer.on('open', (id) => {
+            this.localPeerId = id;
+            console.log('[Network] Client peer open, id:', id);
+
+            // 连接到主机
+            const conn = this.peer.connect(roomId, {
+                reliable: true
+            });
+
+            conn.on('open', () => {
+                console.log('[Network] Connected to host:', roomId);
+                this.hostConnection = conn;
+                this.connected = true;
+                this._setupConnection(conn);
+                safeCallback(true);
+            });
+
+            conn.on('error', (err) => {
+                console.error('[Network] Connection error:', err);
+                safeCallback(false);
+            });
+
+            // 连接超时处理
+            setTimeout(() => {
+                if (!this.connected && !callbackCalled) {
+                    console.error('[Network] Connection timeout');
+                    safeCallback(false);
+                }
+            }, 10000);
+        });
+
+        this.peer.on('error', (err) => {
+            console.error('[Network] Client peer error:', err);
+            safeCallback(false);
+        });
+
+        this.peer.on('disconnected', () => {
+            console.log('[Network] Client peer disconnected from server');
+            this.connected = false;
+        });
+    }
+
+    // ===== 消息发送 =====
+
+    /**
+     * 发送输入到主机（客户端调用）
+     * @param {Object} inputData - { type: 'move'|'attack'|'skill1'|'skill2'|'recall', ... }
+     */
+    sendInput(inputData) {
+        if (this.isHost) return; // 主机不需要发送输入给自己
+        if (!this.hostConnection || !this.hostConnection.open) {
+            console.warn('[Network] Cannot send input: not connected to host');
+            return;
+        }
+
+        const message = {
+            type: 'input',
+            data: inputData,
+            from: this.localPeerId,
+            timestamp: Date.now()
+        };
+
+        this.hostConnection.send(message);
+    }
+
+    /**
+     * 广播消息到所有连接（主机调用）
+     * @param {Object} data - 任意可序列化对象
+     */
+    broadcast(data) {
+        if (!this.isHost) {
+            // 客户端也可以发送给主机，由主机转发
+            if (this.hostConnection && this.hostConnection.open) {
+                this.hostConnection.send({
+                    type: 'broadcast',
+                    data: data,
+                    from: this.localPeerId,
+                    timestamp: Date.now()
+                });
+            }
+            return;
+        }
+
+        const message = {
+            ...data,
+            from: this.localPeerId,
+            timestamp: Date.now()
+        };
+
+        // 发送给所有客户端
+        for (const conn of this.connections) {
+            if (conn.open) {
+                try {
+                    conn.send(message);
+                } catch (err) {
+                    console.error('[Network] Broadcast error to', conn.peer, ':', err);
+                }
+            }
+        }
+    }
+
+    // ===== 连接管理 =====
+
+    /**
+     * 断开连接
+     * 关闭所有连接和Peer
+     */
+    disconnect() {
+        console.log('[Network] Disconnecting...');
+
+        // 关闭所有数据连接
+        for (const conn of this.connections) {
+            if (conn.open) {
+                conn.close();
+            }
+        }
+        this.connections = [];
+
+        // 关闭主机连接（客户端）
+        if (this.hostConnection) {
+            if (this.hostConnection.open) {
+                this.hostConnection.close();
+            }
+            this.hostConnection = null;
+        }
+
+        // 关闭Peer
+        if (this.peer) {
+            this.peer.destroy();
+            this.peer = null;
+        }
+
+        this.connected = false;
+        this.roomId = null;
+        this.isHost = false;
+        this.localPeerId = null;
+
+        console.log('[Network] Disconnected');
+    }
+
+    // ===== 内部方法 =====
+
+    /**
+     * 设置连接的事件监听
+     * @param {DataConnection} conn
+     */
+    _setupConnection(conn) {
+        conn.on('data', (data) => {
+            this._handleMessage(conn.peer, data);
+        });
+
+        conn.on('close', () => {
+            console.log('[Network] Connection closed:', conn.peer);
+            this._removeConnection(conn);
+
+            if (this.isHost && this.onPlayerLeave) {
+                this.onPlayerLeave(conn.peer);
+            }
+
+            // 如果是客户端与主机的连接断开
+            if (!this.isHost && this.hostConnection === conn) {
+                this.connected = false;
+                console.log('[Network] Lost connection to host');
+            }
+        });
+
+        conn.on('error', (err) => {
+            console.error('[Network] Connection error:', conn.peer, err);
+        });
+    }
+
+    /**
+     * 处理收到的消息
+     * @param {string} fromPeerId - 发送者Peer ID
+     * @param {Object} data - 消息数据
+     */
+    _handleMessage(fromPeerId, data) {
+        if (!data || typeof data !== 'object') {
+            console.warn('[Network] Invalid message received:', data);
+            return;
+        }
+
+        // 调试日志（限制频率避免刷屏）
+        if (data.type !== 'gameState' && data.type !== 'input') {
+            console.log('[Network] Received message:', data.type, 'from:', fromPeerId);
+        }
+
+        // 主机处理客户端输入
+        if (this.isHost && data.type === 'input' && data.data) {
+            if (this.onPlayerInput) {
+                this.onPlayerInput(fromPeerId, data.data);
+            }
+            return;
+        }
+
+        // 主机处理客户端广播请求（转发给所有人）
+        if (this.isHost && data.type === 'broadcast' && data.data) {
+            const forwardMsg = {
+                ...data.data,
+                from: fromPeerId,
+                timestamp: data.timestamp || Date.now()
+            };
+            // 转发给所有其他客户端
+            for (const c of this.connections) {
+                if (c.open && c.peer !== fromPeerId) {
+                    try {
+                        c.send(forwardMsg);
+                    } catch (err) {
+                        console.error('[Network] Forward error:', err);
+                    }
+                }
+            }
+            // 也触发本地回调
+            if (this.onMessage) {
+                this.onMessage(forwardMsg);
+            }
+            return;
+        }
+
+        // 客户端处理游戏状态同步
+        if (!this.isHost && data.type === 'gameState' && data.state) {
+            if (this.onGameState) {
+                this.onGameState(data.state);
+            }
+            return;
+        }
+
+        // 通用消息处理（heroSelected, gameStart 等）
+        if (this.onMessage) {
+            this.onMessage(data);
+        }
+
+        // 特定类型回调
+        switch (data.type) {
+            case 'gameState':
+                if (this.onGameState && !data.state) {
+                    this.onGameState(data);
+                }
+                break;
+            case 'heroSelected':
+            case 'gameStart':
+                // 这些由 onMessage 处理，GameLogic 中通过 broadcast 发送
+                break;
+        }
+    }
+
+    /**
+     * 从连接列表中移除连接
+     * @param {DataConnection} conn
+     */
+    _removeConnection(conn) {
+        const index = this.connections.indexOf(conn);
+        if (index !== -1) {
+            this.connections.splice(index, 1);
+        }
+    }
+
+    /**
+     * 生成6位随机房间ID（大写字母+数字）
+     * @returns {string}
+     */
+    _generateRoomId() {
+        const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+        let result = '';
+        for (let i = 0; i < 6; i++) {
+            result += chars.charAt(Math.floor(Math.random() * chars.length));
+        }
+        return result;
+    }
+
+    /**
+     * 生成随机客户端ID
+     * @returns {string}
+     */
+    _generateClientId() {
+        const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+        let result = 'client_';
+        for (let i = 0; i < 8; i++) {
+            result += chars.charAt(Math.floor(Math.random() * chars.length));
+        }
+        return result;
+    }
+}
+
+// 导出供其他模块使用
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = NetworkManager;
+}
+
+
+/**
+ * Mini MOBA - UI管理器
+ * 负责所有DOM UI的显示、隐藏和更新
+ */
+
+class UIManager {
+    constructor(gameLogic) {
+        this.game = gameLogic;
+        this.selectedHero = null;
+        this.screens = ['mainMenu', 'heroSelect', 'waitingScreen', 'gameHUD', 'shopScreen', 'resultScreen'];
+
+        this._bindEvents();
+    }
+
+    // ========== 屏幕切换 ==========
+
+    showScreen(screenId) {
+        this.screens.forEach(id => {
+            const el = document.getElementById(id);
+            if (el) {
+                el.classList.toggle('active', id === screenId);
+            }
+        });
+    }
+
+    // ========== 主菜单 ==========
+
+    showMainMenu() {
+        this.showScreen('mainMenu');
+        this.selectedHero = null;
+
+        // 重置房间UI
+        document.getElementById('createSection').style.display = 'none';
+        document.getElementById('joinSection').style.display = 'none';
+        document.getElementById('roomIdDisplay').textContent = '';
+        document.getElementById('roomIdInput').value = '';
+        document.getElementById('joinStatus').textContent = '';
+        document.getElementById('hostPlayerList').innerHTML = '';
+        document.getElementById('btnStartGame').disabled = true;
+    }
+
+    showRoomCreated(roomId, players) {
+        document.getElementById('createSection').style.display = 'block';
+        document.getElementById('joinSection').style.display = 'none';
+        document.getElementById('roomIdDisplay').textContent = roomId;
+        this.updatePlayerList(players || []);
+    }
+
+    showJoinSuccess() {
+        document.getElementById('joinStatus').textContent = '加入成功，等待开始...';
+        document.getElementById('joinStatus').style.color = '#4aff4a';
+    }
+
+    showJoinFailed() {
+        document.getElementById('joinStatus').textContent = '加入失败，请检查房间ID';
+        document.getElementById('joinStatus').style.color = '#ff4a4a';
+    }
+
+    updatePlayerList(players) {
+        const list = document.getElementById('hostPlayerList');
+        if (!players || players.length === 0) {
+            list.innerHTML = '<p>等待玩家加入...</p>';
+            return;
+        }
+        list.innerHTML = players.map(p => {
+            const heroName = p.heroType && CONFIG.HEROES[p.heroType]
+                ? CONFIG.HEROES[p.heroType].name
+                : '未选择';
+            return '<p>👤 ' + (p.name || '玩家') + ' ' + (p.isHost ? '(房主)' : '') + ' - ' + heroName + '</p>';
+        }).join('');
+    }
+
+    enableStartButton() {
+        document.getElementById('btnStartGame').disabled = false;
+    }
+
+    // ========== 英雄选择 ==========
+
+    showHeroSelect() {
+        this.showScreen('heroSelect');
+        this.selectedHero = null;
+        document.getElementById('btnConfirmHero').disabled = true;
+        document.getElementById('heroInfo').innerHTML = '';
+        this._renderHeroGrid();
+    }
+
+    updateHeroSelection(players) {
+        // 更新英雄选择界面上其他玩家的选择状态
+        const cards = document.querySelectorAll('.hero-card');
+        cards.forEach(card => {
+            const heroId = card.dataset.heroId;
+            const takenBy = players.find(p => p.heroType === heroId && p.id !== 'local');
+            if (takenBy) {
+                card.classList.add('taken');
+                card.style.opacity = '0.5';
+                card.style.pointerEvents = 'none';
+            } else {
+                card.classList.remove('taken');
+                card.style.opacity = '';
+                card.style.pointerEvents = '';
+            }
+        });
+    }
+
+    // ========== 游戏HUD ==========
+
+    showGameHUD() {
+        this.showScreen('gameHUD');
+    }
+
+    updateHeroStatus(hero) {
+        if (!hero) return;
+
+        // 头像
+        const avatar = document.getElementById('heroAvatar');
+        const heroConfig = CONFIG.HEROES[hero.heroType] || CONFIG.HEROES[hero.type];
+        avatar.textContent = heroConfig ? heroConfig.icon : '👤';
+
+        // 血量条
+        const hpPercent = Math.max(0, Math.min(100, (hero.hp / hero.maxHp) * 100));
+        document.getElementById('hpFill').style.width = hpPercent + '%';
+
+        // 经验条
+        const levelConfig = CONFIG.LEVELS[hero.level - 1] || CONFIG.LEVELS[0];
+        const nextLevel = CONFIG.LEVELS[hero.level];
+        let expPercent = 0;
+        if (nextLevel) {
+            const expNeed = nextLevel.expNeed - levelConfig.expNeed;
+            const expCurrent = hero.exp - levelConfig.expNeed;
+            expPercent = Math.max(0, Math.min(100, (expCurrent / expNeed) * 100));
+        } else {
+            expPercent = 100;
+        }
+        document.getElementById('expFill').style.width = expPercent + '%';
+
+        // 等级
+        document.getElementById('heroLevel').textContent = 'Lv.' + hero.level;
+
+        // 金币
+        document.getElementById('goldDisplay').textContent = hero.gold || 0;
+        
+        // 技能冷却
+        const cd1 = document.getElementById('cd1');
+        const cd2 = document.getElementById('cd2');
+        if (cd1) {
+            if (hero.skill1Cd > 0) {
+                cd1.textContent = Math.ceil(hero.skill1Cd);
+                cd1.style.display = 'flex';
+            } else {
+                cd1.style.display = 'none';
+            }
+        }
+        if (cd2) {
+            if (hero.skill2Cd > 0) {
+                cd2.textContent = Math.ceil(hero.skill2Cd);
+                cd2.style.display = 'flex';
+            } else {
+                cd2.style.display = 'none';
+            }
+        }
+    }
+
+    updateGameTime(seconds) {
+        const mins = Math.floor(seconds / 60);
+        const secs = seconds % 60;
+        document.getElementById('gameTimer').textContent =
+            String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
+    }
+
+    updateScores(blueKills, redKills) {
+        document.getElementById('blueKills').textContent = blueKills || 0;
+        document.getElementById('redKills').textContent = redKills || 0;
+    }
+
+    updateMinimap(dataURL) {
+        const minimap = document.getElementById('minimap');
+        if (dataURL) {
+            minimap.style.backgroundImage = 'url(' + dataURL + ')';
+            minimap.style.backgroundSize = 'cover';
+            minimap.style.backgroundPosition = 'center';
+        } else {
+            minimap.style.backgroundImage = '';
+        }
+    }
+
+    showKillFeed(text) {
+        const feed = document.getElementById('killFeed');
+        const item = document.createElement('div');
+        item.className = 'kill-feed-item';
+        item.textContent = text;
+        feed.appendChild(item);
+
+        // 3秒后自动移除（与CSS动画时长一致）
+        setTimeout(() => {
+            if (item.parentNode) {
+                item.parentNode.removeChild(item);
+            }
+        }, 3000);
+    }
+
+    showMessage(text) {
+        // 在屏幕中央显示临时消息
+        const msg = document.createElement('div');
+        msg.style.cssText = 'position:fixed;top:40%;left:50%;transform:translate(-50%,-50%);' +
+            'background:rgba(0,0,0,0.8);color:white;padding:15px 30px;border-radius:10px;' +
+            'font-size:1.2rem;z-index:100;pointer-events:none;animation:fadeInOut 2s forwards;';
+        msg.textContent = text;
+        document.body.appendChild(msg);
+        setTimeout(() => {
+            if (msg.parentNode) msg.parentNode.removeChild(msg);
+        }, 2000);
+    }
+
+    // ========== 商店 ==========
+
+    showShop(gold, items) {
+        this.showScreen('shopScreen');
+        this.updateShop(gold, items);
+    }
+
+    updateShop(gold, items) {
+        document.getElementById('shopGold').textContent = gold || 0;
+        this._renderShopGrid(gold);
+        this._renderEquippedItems(items);
+    }
+
+    closeShop() {
+        this.showScreen('gameHUD');
+    }
+
+    // ========== 结算 ==========
+
+    showResult(isVictory, reason, stats) {
+        this.showScreen('resultScreen');
+
+        const title = document.getElementById('resultTitle');
+        title.textContent = isVictory ? '🏆 胜利!' : '💀 失败';
+        title.className = isVictory ? 'victory' : 'defeat';
+
+        const statsEl = document.getElementById('gameStats');
+        let html = '<p style="color:#888;margin-bottom:10px;">' + (reason || '') + '</p>';
+
+        if (stats) {
+            html += '<div class="stats-row"><span>击杀</span><span>' + (stats.kills || 0) + '</span></div>';
+            html += '<div class="stats-row"><span>死亡</span><span>' + (stats.deaths || 0) + '</span></div>';
+            html += '<div class="stats-row"><span>助攻</span><span>' + (stats.assists || 0) + '</span></div>';
+            html += '<div class="stats-row"><span>金币</span><span>' + (stats.gold || 0) + '</span></div>';
+            html += '<div class="stats-row"><span>等级</span><span>Lv.' + (stats.level || 1) + '</span></div>';
+        }
+        statsEl.innerHTML = html;
+    }
+
+    // ========== 内部方法 ==========
+
+    _bindEvents() {
+        // 主菜单
+        const btnCreateRoom = document.getElementById('btnCreateRoom');
+        if (btnCreateRoom) {
+            btnCreateRoom.addEventListener('click', () => {
+                if (this.game && this.game.createRoom) {
+                    this.game.createRoom();
+                }
+            });
+        }
+
+        const btnJoinRoom = document.getElementById('btnJoinRoom');
+        if (btnJoinRoom) {
+            btnJoinRoom.addEventListener('click', () => {
+                document.getElementById('createSection').style.display = 'none';
+                document.getElementById('joinSection').style.display = 'block';
+            });
+        }
+
+        const btnLocalPlay = document.getElementById('btnLocalPlay');
+        if (btnLocalPlay) {
+            btnLocalPlay.addEventListener('click', () => {
+                if (this.game && this.game.startLocalGame) {
+                    this.game.startLocalGame();
+                }
+            });
+        }
+
+        const btnConfirmJoin = document.getElementById('btnConfirmJoin');
+        if (btnConfirmJoin) {
+            btnConfirmJoin.addEventListener('click', () => {
+                const roomId = document.getElementById('roomIdInput').value.trim();
+                if (roomId && this.game && this.game.joinRoom) {
+                    this.game.joinRoom(roomId);
+                }
+            });
+        }
+
+        const btnStartGame = document.getElementById('btnStartGame');
+        if (btnStartGame) {
+            btnStartGame.addEventListener('click', () => {
+                if (this.game && this.game.startGame) {
+                    this.game.startGame();
+                }
+            });
+        }
+
+        // 英雄选择
+        const btnConfirmHero = document.getElementById('btnConfirmHero');
+        if (btnConfirmHero) {
+            btnConfirmHero.addEventListener('click', () => {
+                if (this.selectedHero && this.game && this.game.selectHero) {
+                    this.game.selectHero(this.selectedHero);
+                }
+            });
+        }
+
+        // 商店
+        const btnShop = document.getElementById('btnShop');
+        if (btnShop) {
+            btnShop.addEventListener('click', () => {
+                if (this.game && this.game.openShop) {
+                    this.game.openShop();
+                } else {
+                    this.showShop(0, []);
+                }
+            });
+        }
+
+        const btnCloseShop = document.getElementById('btnCloseShop');
+        if (btnCloseShop) {
+            btnCloseShop.addEventListener('click', () => {
+                this.closeShop();
+                if (this.game && this.game.closeShop) {
+                    this.game.closeShop();
+                }
+            });
+        }
+
+        // 结算
+        const btnBackToMenu = document.getElementById('btnBackToMenu');
+        if (btnBackToMenu) {
+            btnBackToMenu.addEventListener('click', () => {
+                this.showMainMenu();
+                if (this.game && this.game.backToMenu) {
+                    this.game.backToMenu();
+                }
+            });
+        }
+    }
+
+    _renderHeroGrid() {
+        const grid = document.getElementById('heroGrid');
+        grid.innerHTML = '';
+
+        Object.keys(CONFIG.HEROES).forEach(key => {
+            const hero = CONFIG.HEROES[key];
+            const card = document.createElement('div');
+            card.className = 'hero-card';
+            card.dataset.heroId = key;
+            card.innerHTML =
+                '<div class="hero-icon">' + hero.icon + '</div>' +
+                '<div class="hero-name">' + hero.name + '</div>';
+
+            card.addEventListener('click', () => {
+                // 移除其他选中状态
+                document.querySelectorAll('.hero-card').forEach(c => c.classList.remove('selected'));
+                // 添加当前选中
+                card.classList.add('selected');
+                this.selectedHero = key;
+                document.getElementById('btnConfirmHero').disabled = false;
+                this._showHeroInfo(hero);
+            });
+
+            grid.appendChild(card);
+        });
+    }
+
+    _showHeroInfo(hero) {
+        const info = document.getElementById('heroInfo');
+        info.innerHTML =
+            '<strong>' + hero.name + ' (' + hero.type + ')</strong><br>' +
+            hero.desc + '<br>' +
+            '❤️' + hero.hp + ' ⚔️' + hero.atk + ' 🛡️' + hero.def + ' 👢' + hero.spd + '<br>' +
+            '被动: ' + hero.passive.name + ' - ' + hero.passive.desc + '<br>' +
+            '技能1: ' + hero.skill1.name + ' (CD:' + hero.skill1.cd + 's)<br>' +
+            '技能2: ' + hero.skill2.name + ' (CD:' + hero.skill2.cd + 's)';
+    }
+
+    _renderShopGrid(gold) {
+        const grid = document.getElementById('shopGrid');
+        grid.innerHTML = '';
+
+        CONFIG.ITEMS.forEach(item => {
+            const canAfford = (gold || 0) >= item.price;
+            const el = document.createElement('div');
+            el.className = 'shop-item';
+            el.style.opacity = canAfford ? '1' : '0.5';
+            el.innerHTML =
+                '<div class="item-name">' + item.icon + ' ' + item.name + '</div>' +
+                '<div class="item-price">💰 ' + item.price + '</div>' +
+                '<div class="item-desc">' + item.desc + '</div>';
+
+            el.addEventListener('click', () => {
+                if (canAfford && this.game && this.game.buyItem) {
+                    this.game.buyItem(item.id);
+                }
+            });
+
+            grid.appendChild(el);
+        });
+    }
+
+    _renderEquippedItems(items) {
+        const container = document.getElementById('equippedItems');
+        container.innerHTML = '';
+
+        const equipped = items || [];
+        // 显示6个装备槽
+        for (let i = 0; i < 6; i++) {
+            const slot = document.createElement('div');
+            slot.className = 'equip-slot';
+            const item = equipped[i];
+            if (item) {
+                const itemConfig = CONFIG.ITEMS.find(it => it.id === item.id);
+                slot.textContent = itemConfig ? itemConfig.icon : '?';
+                slot.title = itemConfig ? itemConfig.name : '';
+            } else {
+                slot.textContent = '';
+            }
+            container.appendChild(slot);
+        }
+    }
+}
+
+// 导出供其他模块使用
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = UIManager;
+}
+
+
+/**
+ * Mini MOBA - 主入口文件
+ * 整合所有模块，启动游戏
+ */
+
+// 等待DOM加载完成
+document.addEventListener('DOMContentLoaded', () => {
+    console.log('[Main] Mini MOBA initializing...');
+    
+    // 获取Canvas
+    const canvas = document.getElementById('gameCanvas');
+    if (!canvas) {
+        console.error('[Main] Canvas not found!');
+        return;
+    }
+    
+    // 初始化各个模块
+    const engine = new GameEngine(canvas);
+    const input = new InputManager();
+    const network = new NetworkManager();
+    
+    // UI需要gameLogic引用，先创建占位
+    let game = null;
+    const ui = new UIManager(null);
+    
+    // 创建游戏逻辑（传入所有依赖）
+    game = new GameLogic(engine, input, ui, network);
+    ui.game = game; // 更新UI的游戏引用
+    
+    // 将game的update绑定到engine的update循环
+    const originalUpdate = engine.update.bind(engine);
+    engine.update = function(dt) {
+        originalUpdate(dt);
+        if (game && game.update) {
+            game.update(dt);
+        }
+    };
+    
+    // 显示主菜单
+    ui.showMainMenu();
+    
+    console.log('[Main] Mini MOBA initialized successfully');
+    
+    // 暴露到全局（方便调试）
+    window.miniMoba = { engine, input, network, ui, game };
+});
+
+// 处理页面可见性变化（后台暂停）
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+        console.log('[Main] Page hidden, game may pause');
+    } else {
+        console.log('[Main] Page visible, game resumed');
+    }
+});
+
+// 防止页面滚动（手机端）
+document.addEventListener('touchmove', (e) => {
+    if (e.target.closest('#gameCanvas') || e.target.closest('.joystick-area') || e.target.closest('.action-buttons')) {
+        e.preventDefault();
+    }
+}, { passive: false });
+
+// 防止双击缩放
+document.addEventListener('dblclick', (e) => {
+    e.preventDefault();
+}, { passive: false });
+
+
+
+</script>
+</body>
+</html>
